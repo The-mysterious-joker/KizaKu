@@ -13,11 +13,13 @@ import okhttp3.OkHttpClient
 import com.kestrel.data.repository.TmdbExtendedDetailsClient
 import com.kestrel.domain.model.AnisuUiRedesignSettings
 import com.kestrel.domain.model.AppUpdatesOverview
+import com.kestrel.domain.model.MangaProgressInfo
 import com.kestrel.domain.model.NotificationHistoryItem
 import com.kestrel.domain.model.NotificationPreferences
 import com.kestrel.domain.model.ScheduleAiringItem
 import com.kestrel.domain.model.UiLayoutMode
 import com.kestrel.domain.repository.AppUpdateRepository
+import com.kestrel.domain.repository.MangaRepository
 import com.kestrel.domain.repository.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +44,7 @@ class AnisuShellViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val tmdbClient: TmdbExtendedDetailsClient,
     private val appUpdateRepository: AppUpdateRepository,
+    private val mangaRepository: MangaRepository,
     val downloadManager: HighSpeedDownloadManager,
     val okHttpClient: OkHttpClient
 ) : ViewModel() {
@@ -54,10 +57,17 @@ class AnisuShellViewModel @Inject constructor(
             initialValue = TmdbUserKeyStore.current.hasPersonalKey
         )
 
+    val mangaProgress: StateFlow<List<MangaProgressInfo>> = mangaRepository.libraryEntries
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList()
+        )
+
     init {
-        TmdbUserKeyStore.initialize(appContext)
-        KizakuLiveRecommendationsStore.loadCached(appContext)
         viewModelScope.launch(Dispatchers.IO) {
+            TmdbUserKeyStore.initialize(appContext)
+            KizakuLiveRecommendationsStore.loadCached(appContext)
             KizakuLiveRecommendationsStore.refreshFromRemote(appContext, force = false)
         }
     }

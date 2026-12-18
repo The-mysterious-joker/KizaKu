@@ -1012,7 +1012,7 @@ internal fun EditorialDetailHero(
                     Icon(
                         imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                         contentDescription = if (isFavorite) "Remove from library" else "Add to library",
-                        tint = if (isFavorite) Color.White else heroTextPrimary,
+                        tint = if (isFavorite) colors.onAccent else heroTextPrimary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -1057,7 +1057,7 @@ internal fun EditorialContinueCtaRow(
 ) {
     val colors = rememberMangaThemeColors()
     val ctaBg = EditorialBlueAccent
-    val ctaFg = Color.White
+    val ctaFg = colors.onAccent
 
     Row(
         modifier = Modifier
@@ -1101,12 +1101,12 @@ internal fun EditorialContinueCtaRow(
                     .size(50.dp)
                     .clip(CircleShape)
                     .background(
-                        if (colors.isLightTheme) Color.White.copy(alpha = 0.76f)
+                        if (colors.isLightTheme) colors.surfaceLow.copy(alpha = 0.92f)
                         else Color.White.copy(alpha = 0.14f)
                     )
                     .border(
                         1.dp,
-                        Color.White.copy(alpha = if (colors.isLightTheme) 0.58f else 0.24f),
+                        if (colors.isLightTheme) colors.borderSubtle else Color.White.copy(alpha = 0.24f),
                         CircleShape
                     )
                     .clickable { onDropdownExpandedChange(true) },
@@ -1370,10 +1370,10 @@ internal fun EditorialFloatingBottomDock(
     modifier: Modifier = Modifier
 ) {
     val colors = rememberMangaThemeColors()
-    val dockBg = colors.surfaceLow.copy(alpha = if (colors.isLightTheme) 0.94f else 0.92f)
-    val dockBorder = Color.White.copy(alpha = if (colors.isLightTheme) 0.65f else 0.16f)
+    val dockBg = colors.surfaceLow.copy(alpha = if (colors.isLightTheme) 0.96f else 0.92f)
+    val dockBorder = if (colors.isLightTheme) colors.borderSubtle else Color.White.copy(alpha = 0.16f)
     val ctaBg = EditorialBlueAccent
-    val ctaFg = Color.White
+    val ctaFg = colors.onAccent
 
     Box(
         modifier = modifier
@@ -1650,7 +1650,7 @@ private fun DetailsFilterPill(
 ) {
     val colors = rememberMangaThemeColors()
     val activeBg = EditorialBlueAccent
-    val activeFg = Color.White
+    val activeFg = colors.onAccent
     Box(
         modifier = Modifier
             .clip(CircleShape)

@@ -129,6 +129,11 @@ import com.kestrel.feature.search.AnisuSearchScreen
 import com.kestrel.feature.search.SearchUiState
 import com.kestrel.feature.settings.AnisuSettingsHubScreen
 import com.kestrel.feature.settings.AuraSettingsRoute
+import com.kestrel.core.designsystem.NextFramePage
+import com.kestrel.domain.model.MangaProgressInfo
+import com.kestrel.domain.model.NavBarStyleMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -222,13 +227,19 @@ fun KestrelAnisuShellHost(
     onSelectDiscoverType: (HomeDiscoverType?) -> Unit = {},
     onSelectDiscoverGenre: (HomeGenreFilter?) -> Unit = {},
     onSelectDiscoverFilter: (HomeDiscoverType?, HomeGenreFilter?) -> Unit = { _, _ -> },
-    onLoadMoreCatalogs: () -> Unit = {}
+    onLoadMoreCatalogs: () -> Unit = {},
+    navBarStyle: NavBarStyleMode = NavBarStyleMode.ADAPTIVE,
+    navBarGlassGlow: Boolean = true,
+    libraryHistory: List<LibraryEntry> = emptyList(),
+    mangaProgress: List<MangaProgressInfo> = emptyList()
 ) {
     val context = LocalContext.current
     LaunchedEffect(Unit) {
-        KestrelAtelierStore.initialize(context)
-        KestrelSystemDeckStore.initialize(context)
-        KizakuLiveRecommendationsStore.refreshFromRemote(context, force = false)
+        withContext(Dispatchers.IO) {
+            KestrelAtelierStore.initialize(context)
+            KestrelSystemDeckStore.initialize(context)
+            KizakuLiveRecommendationsStore.refreshFromRemote(context, force = false)
+        }
     }
     AtelierImmersiveModeEffect()
 
@@ -475,7 +486,9 @@ fun KestrelAnisuShellHost(
                         showingSettings = true
                     },
                     initialLibraryOverlay = profileInitialOverlay,
-                    onConsumeInitialLibraryOverlay = { profileInitialOverlay = null }
+                    onConsumeInitialLibraryOverlay = { profileInitialOverlay = null },
+                    libraryHistory = libraryHistory,
+                    mangaProgress = mangaProgress
                 )
                 AtelierNavTabId.EXTENSIONS -> AnisuSettingsHubScreen(
                     settings = settings,
@@ -555,7 +568,9 @@ fun KestrelAnisuShellHost(
                 },
                 settings = settings,
                 hidden = scrollState.isNavHidden || showingNotifications || showingMusicOverlay || showingDrawer,
-                modifier = Modifier.align(Alignment.BottomCenter)
+                modifier = Modifier.align(Alignment.BottomCenter),
+                navBarStyle = navBarStyle,
+                navBarGlassGlow = navBarGlassGlow
             )
         }
 
@@ -1229,24 +1244,26 @@ private fun AuraReaderHubScreen(
                         .weight(1f)
                         .fillMaxWidth()
                 ) {
-                    if (readerMode == 0) {
-                        MangaScreen(
-                            onOpenMangaSourceSettings = onOpenSources,
-                            onOpenManga = onOpenManga,
-                            onOpenProvider = onOpenMangaProvider,
-                            appDeviceMode = AppDeviceMode.PHONE,
-                            includeStatusBarPadding = false,
-                            showTopHeader = false
-                        )
-                    } else {
-                        NovelCatalogScreen(
-                            onOpenNovelSources = onOpenSources,
-                            onOpenNovel = onOpenNovel,
-                            onContinueChapter = onContinueNovelChapter,
-                            onOpenProvider = onOpenNovelProvider,
-                            includeStatusBarPadding = false,
-                            showTopHeader = false
-                        )
+                    NextFramePage(key = readerMode) {
+                        if (readerMode == 0) {
+                            MangaScreen(
+                                onOpenMangaSourceSettings = onOpenSources,
+                                onOpenManga = onOpenManga,
+                                onOpenProvider = onOpenMangaProvider,
+                                appDeviceMode = AppDeviceMode.PHONE,
+                                includeStatusBarPadding = false,
+                                showTopHeader = false
+                            )
+                        } else {
+                            NovelCatalogScreen(
+                                onOpenNovelSources = onOpenSources,
+                                onOpenNovel = onOpenNovel,
+                                onContinueChapter = onContinueNovelChapter,
+                                onOpenProvider = onOpenNovelProvider,
+                                includeStatusBarPadding = false,
+                                showTopHeader = false
+                            )
+                        }
                     }
                 }
             }

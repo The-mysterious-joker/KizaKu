@@ -40,6 +40,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -2052,7 +2054,7 @@ private fun NavBarSettingsContent(
         }
 
         item {
-            SettingsSectionLabel("ALTERNATE DOCK STYLE (FOR OTHER UI MODES)")
+            SettingsSectionLabel("NAVIGATION BAR STYLE")
             AnisuFrostedCard(blurSettings = settings.frostedBlur, modifier = Modifier.fillMaxWidth()) {
                 FlowRow(
                     modifier = Modifier.padding(16.dp),
@@ -2553,8 +2555,27 @@ private fun SubtitlesSettingsContent(
     onToggleSubtitlesByDefault: (Boolean) -> Unit
 ) {
     val sub = settings.subtitles
-    val textSwatches = listOf(0xFFFFFFFFL, 0xFFFEF08AL, 0xFF7DD3FCL, 0xFF4ADE80L, 0xFFF9A8D4L, 0xFFFB923CL)
-    val bgSwatches = listOf(0xFF000000L, 0xFF1E293BL, 0xFF312E81L, 0xFF4C1D95L, 0xFFFFFFFFL)
+    val textSwatches = listOf(
+        0xFFFFFFFFL,
+        0xFFFEF08AL,
+        0xFFFDE047L,
+        0xFF7DD3FCL,
+        0xFF38BDF8L,
+        0xFF4ADE80L,
+        0xFFFB923CL,
+        0xFFF97316L,
+        0xFFF9A8D4L,
+        0xFFC084FCL
+    )
+    val bgSwatches = listOf(
+        0xFF000000L,
+        0xFF0F172AL,
+        0xFF1E293BL,
+        0xFF312E81L,
+        0xFF4C1D95L,
+        0xFF14532DL,
+        0xFFFFFFFFL
+    )
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -2600,7 +2621,10 @@ private fun SubtitlesSettingsContent(
                     }
 
                     Text("Text colour", color = KestrelTheme.colors.textPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         textSwatches.forEach { hex ->
                             ColorDot(hex = hex, selected = sub.textColorHex == hex) {
                                 onUpdate { it.copy(subtitles = it.subtitles.copy(textColorHex = hex)) }
@@ -2609,7 +2633,10 @@ private fun SubtitlesSettingsContent(
                     }
 
                     Text("Background colour", color = KestrelTheme.colors.textPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         bgSwatches.forEach { hex ->
                             ColorDot(hex = hex, selected = sub.backgroundColorHex == hex) {
                                 onUpdate { it.copy(subtitles = it.subtitles.copy(backgroundColorHex = hex)) }

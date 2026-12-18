@@ -58,6 +58,7 @@ import com.kestrel.core.preferences.AtelierNavBarPreset
 import com.kestrel.core.preferences.AtelierNavTabId
 import com.kestrel.core.preferences.KestrelAtelierStore
 import com.kestrel.domain.model.AnisuUiRedesignSettings
+import com.kestrel.domain.model.NavBarStyleMode
 
 fun AtelierNavTabId.iconVector(): ImageVector = when (this) {
     AtelierNavTabId.HOME -> Icons.Rounded.Home
@@ -73,7 +74,8 @@ fun AtelierNavTabId.iconVector(): ImageVector = when (this) {
 /**
  * Live configurable Aura Glass bottom navigation dock honoring:
  * - User-enabled & reordered tabs (Home, Search, Reader, Schedule, Profile + optional Extensions, IPTV, Music)
- * - Preset styles: Aura Glass (classic floating liquid dock), Dynamic Capsule (active pill with label), Edge Dock
+ * - Global [NavBarStyleMode] presets (Always Compact, Classic, Hikari, Dark Neon Lens, Bounce, Neon Wave, Spotlight, Floating Button, Adaptive)
+ * - Dock Forge presets (Dynamic Capsule, Edge Dock) when using liquid glass styles
  * - Translucent glass toggle, custom bottom margin, and corner radius multiplier
  */
 @Composable
@@ -82,7 +84,9 @@ fun AtelierConfigurableNavBar(
     onSelectTab: (AtelierNavTabId) -> Unit,
     settings: AnisuUiRedesignSettings,
     hidden: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    navBarStyle: NavBarStyleMode = NavBarStyleMode.ADAPTIVE,
+    navBarGlassGlow: Boolean = true
 ) {
     val atelier by KestrelAtelierStore.state.collectAsStateWithLifecycle()
     val dock = atelier.canvasDock
@@ -98,21 +102,76 @@ fun AtelierConfigurableNavBar(
             AtelierNavTabId.PROFILE
         )
     }
+    val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
     val accent = rememberAtelierAccentColor(settings)
     val onAccent = computeOnAccent(accent)
     val haptic = LocalHapticFeedback.current
 
-    // When using Aura Glass or Hikari preset with Aura Floating Glass engine, delegate seamlessly
-    // so both barScale, bottomMarginDp, and Hikari indicator style work cohesively.
-    if (dock.navBarPreset == AtelierNavBarPreset.AURA_GLASS) {
+    // Route custom stylized nav bar modes (Classic, Dark Neon Lens, Bounce, Neon Wave, Spotlight, Floating Button)
+    if (navBarStyle == NavBarStyleMode.CLASSIC ||
+        navBarStyle == NavBarStyleMode.DARK_NEON_LENS ||
+        navBarStyle == NavBarStyleMode.BOUNCE ||
+        navBarStyle == NavBarStyleMode.NEON_WAVE ||
+        navBarStyle == NavBarStyleMode.SPOTLIGHT ||
+        navBarStyle == NavBarStyleMode.FLOATING_BUTTON
+    ) {
+        val dockItems = remember(tabs) {
+            tabs.map { tab ->
+                val icon = tab.iconVector()
+                GlassDockItem(
+                    id = tab.name.lowercase(),
+                    label = tab.displayLabel,
+                    icon = icon,
+                    selectedIcon = icon
+                )
+            }
+        }
+        val shouldHide = hidden && settings.navBar.hideOnScrollDown && navBarStyle != NavBarStyleMode.CLASSIC
+        AnimatedVisibility(
+            visible = !shouldHide,
+            enter = fadeIn() + slideInVertically { it / 2 },
+            exit = fadeOut() + slideOutVertically { it / 2 },
+            modifier = modifier
+        ) {
+            StyledBottomNavBar(
+                items = dockItems,
+                selectedIndex = selectedIndex,
+                onSelect = { idx -> tabs.getOrNull(idx)?.let(onSelectTab) },
+                style = navBarStyle,
+                glassGlow = navBarGlassGlow,
+                barScale = barScale,
+                bottomPadding = dock.navBottomMarginDp.coerceIn(0, 32).dp,
+                modifier = Modifier.navigationBarsPadding()
+            )
+        }
+        return
+    }
+
+    // Floating liquid glass pill (Aura Glass, Always Compact, Always Expanded, Adaptive, or Hikari)
+    val useFloatingLiquidGlass = navBarStyle == NavBarStyleMode.ALWAYS_COMPACT ||
+        navBarStyle == NavBarStyleMode.ALWAYS_EXPANDED ||
+        navBarStyle == NavBarStyleMode.ADAPTIVE ||
+        dock.navBarPreset == AtelierNavBarPreset.AURA_GLASS
+
+    if (useFloatingLiquidGlass &&
+        dock.navBarPreset != AtelierNavBarPreset.DYNAMIC_CAPSULE &&
+        dock.navBarPreset != AtelierNavBarPreset.EDGE_DOCK
+    ) {
         val mappedTabs = remember(tabs) {
             tabs.map { AnisuNavTab(route = it.name.lowercase(), label = it.displayLabel, icon = it.iconVector()) }
         }
-        val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
+        val effectiveHidden = if (navBarStyle == NavBarStyleMode.ALWAYS_EXPANDED || navBarStyle == NavBarStyleMode.ALWAYS_COMPACT) {
+            false
+        } else {
+            hidden
+        }
         val mergedNavSettings = settings.navBar.copy(
-            barScale = barScale,
+            barScale = if (navBarStyle == NavBarStyleMode.ALWAYS_COMPACT) (barScale * 0.90f).coerceAtLeast(0.75f) else barScale,
             bottomMarginDp = dock.navBottomMarginDp.coerceIn(0, 32),
-            opacityPercent = if (dock.translucentNav) settings.navBar.opacityPercent else 95
+            opacityPercent = if (dock.translucentNav) settings.navBar.opacityPercent else 95,
+            hikariIndicatorStyle = settings.navBar.hikariIndicatorStyle ||
+                navBarStyle == NavBarStyleMode.HIKARI ||
+                dock.navBarPreset == AtelierNavBarPreset.HIKARI
         )
         Box(modifier = modifier.fillMaxWidth()) {
             AnisuFloatingGlassNavBar(
@@ -124,15 +183,16 @@ fun AtelierConfigurableNavBar(
                 navSettings = mergedNavSettings,
                 blurSettings = settings.frostedBlur,
                 colorSwatch = settings.colorSwatch,
-                hidden = hidden,
+                hidden = effectiveHidden,
+                compactMode = navBarStyle == NavBarStyleMode.ALWAYS_COMPACT,
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
         return
     }
 
-    val isHikari = dock.navBarPreset == AtelierNavBarPreset.HIKARI
-    val isEdgeDock = dock.navBarPreset == AtelierNavBarPreset.EDGE_DOCK
+    val isHikari = navBarStyle == NavBarStyleMode.HIKARI || dock.navBarPreset == AtelierNavBarPreset.HIKARI
+    val isEdgeDock = !isHikari && dock.navBarPreset == AtelierNavBarPreset.EDGE_DOCK
     val cornerDp = if (isEdgeDock) {
         0.dp
     } else {
@@ -211,7 +271,7 @@ fun AtelierConfigurableNavBar(
                     val interaction = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
-                            .then(if (isSelected && !compactMode && dock.navBarPreset == AtelierNavBarPreset.DYNAMIC_CAPSULE) Modifier else Modifier.weight(1f))
+                            .then(if (isSelected && !compactMode && dock.navBarPreset == AtelierNavBarPreset.DYNAMIC_CAPSULE && !isHikari) Modifier else Modifier.weight(1f))
                             .height(itemHeightDp)
                             .clip(CircleShape)
                             .background(
@@ -261,7 +321,7 @@ fun AtelierConfigurableNavBar(
                                 },
                                 modifier = Modifier.size(iconSizeDp)
                             )
-                            if (isSelected && dock.navBarPreset == AtelierNavBarPreset.DYNAMIC_CAPSULE) {
+                            if (isSelected && dock.navBarPreset == AtelierNavBarPreset.DYNAMIC_CAPSULE && !isHikari) {
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     text = tab.displayLabel,

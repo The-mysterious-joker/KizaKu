@@ -14,8 +14,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kestrel.core.designsystem.AnisuFrostedCard
+import com.kestrel.core.designsystem.KestrelTheme
 import com.kestrel.core.designsystem.kestrelThemeSliderColors
 import com.kestrel.core.designsystem.rememberAuraResolvedStyle
 import com.kestrel.core.preferences.SubtitlePrefsStore
@@ -152,7 +159,10 @@ private fun parseTimeMatchToMs(
 class KestrelOnlineSubtitleRepository(
     private val okHttpClient: OkHttpClient
 ) {
-    suspend fun searchOnlineSubtitles(session: PlaybackSession): List<OnlineSubtitleTrack> = withContext(Dispatchers.IO) {
+    suspend fun searchOnlineSubtitles(
+        session: PlaybackSession,
+        customQuery: String = ""
+    ): List<OnlineSubtitleTrack> = withContext(Dispatchers.IO) {
         val results = mutableListOf<OnlineSubtitleTrack>()
         val seenUrls = mutableSetOf<String>()
 
@@ -182,7 +192,7 @@ class KestrelOnlineSubtitleRepository(
                 MediaType.TV_SERIES, MediaType.ANIME, MediaType.OVA -> if (session.selectedEpisode != null) "series" else "movie"
                 else -> "movie"
             }
-            val imdbId = resolveImdbId(session, stremioType)
+            val imdbId = resolveImdbId(session, stremioType, customQuery)
             if (!imdbId.isNullOrBlank()) {
                 val ep = session.selectedEpisode
                 val videoId = if (stremioType == "series" && ep != null) {
@@ -249,10 +259,20 @@ class KestrelOnlineSubtitleRepository(
         parseSubtitleCues(raw)
     }
 
-    private fun resolveImdbId(session: PlaybackSession, stremioType: String): String? {
-        IMDB_ID_REGEX.find(session.details.url)?.value?.let { return it }
-        IMDB_ID_REGEX.find(session.details.id)?.value?.let { return it }
-        val encodedTitle = URLEncoder.encode(session.details.title.trim(), "UTF-8")
+    private fun resolveImdbId(
+        session: PlaybackSession,
+        stremioType: String,
+        customQuery: String = ""
+    ): String? {
+        val cleanQuery = customQuery.trim()
+        if (cleanQuery.isNotBlank()) {
+            IMDB_ID_REGEX.find(cleanQuery)?.value?.let { return it }
+        } else {
+            IMDB_ID_REGEX.find(session.details.url)?.value?.let { return it }
+            IMDB_ID_REGEX.find(session.details.id)?.value?.let { return it }
+        }
+        val queryTitle = cleanQuery.ifBlank { session.details.title.trim() }
+        val encodedTitle = URLEncoder.encode(queryTitle, "UTF-8")
         val searchUrl = "https://v3-cinemeta.strem.io/catalog/$stremioType/top/search=$encodedTitle.json"
         val body = runCatching {
             okHttpClient.newCall(Request.Builder().url(searchUrl).get().build()).execute().use { resp ->
@@ -359,6 +379,14 @@ fun InPlayerSubtitleAndTranslatorDrawer(
     var targetLang by remember(subPrefs.targetTranslationLang) {
         mutableStateOf(subPrefs.targetTranslationLang)
     }
+    val themeColors = KestrelTheme.colors
+    val isLight = themeColors.isLightTheme
+    val cardInnerBg = if (isLight) themeColors.surfaceHigh else Color.White.copy(alpha = 0.08f)
+    val cardInnerBorder = if (isLight) themeColors.borderSubtle else Color.White.copy(alpha = 0.14f)
+
+    var manualSearchQuery by remember(session.details.id, session.selectedEpisode?.id) {
+        mutableStateOf("")
+    }
     var isSearchingOnline by remember { mutableStateOf(false) }
     var onlineTracks by remember(session.details.id, session.selectedEpisode?.id) {
         mutableStateOf<List<OnlineSubtitleTrack>>(emptyList())
@@ -368,6 +396,27 @@ fun InPlayerSubtitleAndTranslatorDrawer(
 
     var isTranslating by remember { mutableStateOf(false) }
     var translatorStatus by remember { mutableStateOf<String?>(null) }
+
+    val subtitleTextSwatches = listOf(
+        0xFFFFFFFFL, // White
+        0xFFFEF08AL, // Soft Yellow
+        0xFFFDE047L, // Bright Yellow
+        0xFF38BDF8L, // Sky Cyan
+        0xFF60A5FAL, // Blue
+        0xFF4ADE80L, // Mint Green
+        0xFFFB923CL, // Amber
+        0xFFF97316L, // Orange
+        0xFFF9A8D4L, // Rose Pink
+        0xFFC084FCL  // Lavender
+    )
+    val subtitleBgSwatches = listOf(
+        0xFF000000L, // Black
+        0xFF0F172AL, // Midnight Slate
+        0xFF1E293BL, // Deep Navy
+        0xFF312E81L, // Indigo
+        0xFF3B0764L, // Deep Plum
+        0xFF14532DL  // Forest
+    )
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
         // 1. Online Subtitle Search Card
@@ -382,7 +431,7 @@ fun InPlayerSubtitleAndTranslatorDrawer(
                         "Online Subtitle Search",
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = style.textPrimary
                     )
                     if (!activeCustomLabel.isNullOrBlank()) {
                         Text(
@@ -404,18 +453,40 @@ fun InPlayerSubtitleAndTranslatorDrawer(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                OutlinedTextField(
+                    value = manualSearchQuery,
+                    onValueChange = { manualSearchQuery = it },
+                    placeholder = {
+                        Text(
+                            text = "Optional title or IMDb ID (e.g. tt1234567)",
+                            fontSize = 12.sp,
+                            color = style.textMuted
+                        )
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = style.textPrimary,
+                        unfocusedTextColor = style.textPrimary,
+                        focusedBorderColor = accent,
+                        unfocusedBorderColor = cardInnerBorder,
+                        cursorColor = accent
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(40.dp)
+                        .height(42.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color.White.copy(alpha = 0.12f))
+                        .background(accent)
                         .clickable(enabled = !isSearchingOnline) {
                             isSearchingOnline = true
                             onlineSearchStatus = "Searching OpenSubtitles & addons..."
                             scope.launch {
                                 val res = runCatching {
-                                    KestrelOnlineSubtitleRepository(okHttpClient).searchOnlineSubtitles(session)
+                                    KestrelOnlineSubtitleRepository(okHttpClient)
+                                        .searchOnlineSubtitles(session, manualSearchQuery)
                                 }
                                 isSearchingOnline = false
                                 res.onSuccess { tracks ->
@@ -433,12 +504,28 @@ fun InPlayerSubtitleAndTranslatorDrawer(
                     contentAlignment = Alignment.Center
                 ) {
                     if (isSearchingOnline) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = accent)
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = onAccent)
                     } else {
-                        Text("Search Online Subtitles", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = "Search subtitles",
+                                tint = onAccent,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Text(
+                                text = "Search Online Subtitles",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = onAccent
+                            )
+                        }
                     }
                 }
-                onlineSearchStatus?.let { Text(it, fontSize = 11.5.sp, color = accent) }
+                onlineSearchStatus?.let { Text(it, fontSize = 11.5.sp, color = accent, fontWeight = FontWeight.Medium) }
 
                 onlineTracks.take(8).forEach { track ->
                     val isBusy = loadingTrackId == track.id
@@ -446,7 +533,8 @@ fun InPlayerSubtitleAndTranslatorDrawer(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color.White.copy(alpha = 0.06f))
+                            .background(cardInnerBg)
+                            .border(1.dp, cardInnerBorder, RoundedCornerShape(10.dp))
                             .clickable(enabled = !isBusy) {
                                 loadingTrackId = track.id
                                 scope.launch {
@@ -476,7 +564,7 @@ fun InPlayerSubtitleAndTranslatorDrawer(
                                 text = track.label,
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color.White,
+                                color = style.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -504,7 +592,7 @@ fun InPlayerSubtitleAndTranslatorDrawer(
         // 2. Subtitle Translator Card (< 12s)
         AnisuFrostedCard(blurSettings = style.blurSettings, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Subtitle Translator (< 12s)", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text("Subtitle Translator (< 12s)", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = style.textPrimary)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -515,14 +603,15 @@ fun InPlayerSubtitleAndTranslatorDrawer(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (selected) accent else Color.White.copy(alpha = 0.08f))
+                                .background(if (selected) accent else cardInnerBg)
+                                .border(1.dp, if (selected) accent else cardInnerBorder, RoundedCornerShape(10.dp))
                                 .clickable {
                                     targetLang = code
                                     SubtitlePrefsStore.update(subPrefs.copy(targetTranslationLang = code))
                                 }
                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                         ) {
-                            Text(name, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (selected) onAccent else Color.White)
+                            Text(name, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (selected) onAccent else style.textPrimary)
                         }
                     }
                 }
@@ -542,7 +631,7 @@ fun InPlayerSubtitleAndTranslatorDrawer(
                                         activeCues
                                     } else {
                                         val candidateTrack = onlineTracks.firstOrNull()
-                                            ?: repo.searchOnlineSubtitles(session).also { onlineTracks = it }.firstOrNull()
+                                            ?: repo.searchOnlineSubtitles(session, manualSearchQuery).also { onlineTracks = it }.firstOrNull()
                                             ?: error("Load an addon/online subtitle track first.")
                                         repo.downloadAndParseSubtitle(candidateTrack.url, candidateTrack.headers)
                                             .takeIf { it.isNotEmpty() }
@@ -574,14 +663,36 @@ fun InPlayerSubtitleAndTranslatorDrawer(
                         )
                     }
                 }
-                translatorStatus?.let { Text(it, fontSize = 11.5.sp, color = accent) }
+                translatorStatus?.let { Text(it, fontSize = 11.5.sp, color = accent, fontWeight = FontWeight.Medium) }
             }
         }
 
         // 3. Persistent Subtitle Styling Controls
         AnisuFrostedCard(blurSettings = style.blurSettings, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Subtitle Appearance", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text("Subtitle Appearance", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = style.textPrimary)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF0B0E14))
+                        .padding(vertical = 12.dp, horizontal = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(subPrefs.backgroundColorHex).copy(alpha = subPrefs.backgroundOpacity.coerceIn(0f, 1f)))
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "Preview subtitle style",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(subPrefs.textColorHex)
+                        )
+                    }
+                }
                 Text("Font Size (${subPrefs.fontSizeSp}sp)", fontSize = 12.sp, color = style.textSecondary)
                 Slider(
                     value = subPrefs.fontSizeSp.toFloat(),
@@ -600,17 +711,48 @@ fun InPlayerSubtitleAndTranslatorDrawer(
                     },
                     colors = kestrelThemeSliderColors()
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    listOf(0xFFFFFFFFL, 0xFFFDE047L, 0xFF38BDF8L, 0xFFF97316L).forEach { hex ->
+                Text("Text Color", fontSize = 12.sp, color = style.textSecondary)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    subtitleTextSwatches.forEach { hex ->
+                        val isSelected = subPrefs.textColorHex == hex
                         Box(
                             modifier = Modifier
-                                .height(26.dp)
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
+                                .size(28.dp)
+                                .clip(CircleShape)
                                 .background(Color(hex))
-                                .border(2.dp, if (subPrefs.textColorHex == hex) accent else Color.Transparent, RoundedCornerShape(8.dp))
+                                .border(
+                                    width = if (isSelected) 2.5.dp else 1.dp,
+                                    color = if (isSelected) accent else cardInnerBorder,
+                                    shape = CircleShape
+                                )
                                 .clickable {
                                     SubtitlePrefsStore.update(subPrefs.copy(textColorHex = hex))
+                                }
+                        )
+                    }
+                }
+                Text("Background Color", fontSize = 12.sp, color = style.textSecondary)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    subtitleBgSwatches.forEach { hex ->
+                        val isSelected = subPrefs.backgroundColorHex == hex
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(Color(hex))
+                                .border(
+                                    width = if (isSelected) 2.5.dp else 1.dp,
+                                    color = if (isSelected) accent else cardInnerBorder,
+                                    shape = CircleShape
+                                )
+                                .clickable {
+                                    SubtitlePrefsStore.update(subPrefs.copy(backgroundColorHex = hex))
                                 }
                         )
                     }

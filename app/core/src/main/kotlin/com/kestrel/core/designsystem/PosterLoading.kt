@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -258,18 +259,25 @@ fun PosterSkeletonRows(
     useCinematicPair: Boolean = false
 ) {
     if (useCinematicPair) {
-        Column(
+        Box(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+                .padding(horizontal = 24.dp, vertical = 48.dp),
+            contentAlignment = Alignment.Center
         ) {
-            CinematicCardPairSkeleton(active = true)
-            if (rowCount > 1) {
-                val staticPhase = rememberShimmerPhase()
-                repeat(rowCount - 1) {
-                    PosterSkeletonRow(phase = staticPhase)
-                }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 300.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                KestrelMovingLineIndicator(
+                    modifier = Modifier.fillMaxWidth(0.78f),
+                    active = true,
+                    height = 3.5.dp
+                )
+                CinematicAnticipationText(active = true)
             }
         }
         return

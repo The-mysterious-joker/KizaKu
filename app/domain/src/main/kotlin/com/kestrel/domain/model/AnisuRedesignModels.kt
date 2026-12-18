@@ -258,7 +258,7 @@ data class AnisuUiRedesignSettings(
     /** Enables Hikari-inspired soft artwork perimeter glow around posters. */
     val hikariPosterGlow: Boolean = false,
     /** Selects Extensions repository design style. */
-    val extensionRepoDesign: ExtensionRepoDesignStyle = ExtensionRepoDesignStyle.COMPACT_HUB,
+    val extensionRepoDesign: ExtensionRepoDesignStyle = ExtensionRepoDesignStyle.CLASSIC,
     /** Global application UI scale factor (0.85f..1.20f). */
     val appUiScale: Float = 1.0f
 )

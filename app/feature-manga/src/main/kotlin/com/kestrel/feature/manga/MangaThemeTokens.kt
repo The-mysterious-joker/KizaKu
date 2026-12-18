@@ -22,10 +22,14 @@ internal fun rememberMangaThemeColors(): KestrelColorTokens {
     return remember(base) {
         val isPurpleMode = base.themeMode == AppThemeMode.PURPLE
         val isPurpleAccent = isPurpleHue(base.accent)
-        if (!isPurpleMode && !isPurpleAccent) {
+        val isWhiteAccentOnLight = base.isLightTheme &&
+            base.accent.red > 0.85f &&
+            base.accent.green > 0.85f &&
+            base.accent.blue > 0.85f
+        if (!isPurpleMode && !isPurpleAccent && !isWhiteAccentOnLight) {
             base
         } else {
-            val cleanAccent = if (base.isLightTheme) Color(0xFF181A20) else Color(0xFFF5F5F7)
+            val cleanAccent = if (base.isLightTheme) Color(0xFF0F172A) else Color(0xFFF5F5F7)
             val cleanOnAccent = computeOnAccent(cleanAccent)
             base.copy(
                 canvas = if (isPurpleMode) Color(0xFF000000) else base.canvas,

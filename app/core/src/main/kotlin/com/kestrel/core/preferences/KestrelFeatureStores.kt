@@ -220,6 +220,7 @@ data class SubtitleStudioPrefs(
     val fontSizeSp: Int = 20,
     val backgroundOpacity: Float = 0.55f,
     val textColorHex: Long = 0xFFFFFFFFL,
+    val backgroundColorHex: Long = 0xFF000000L,
     val targetTranslationLang: String = "bn"
 )
 

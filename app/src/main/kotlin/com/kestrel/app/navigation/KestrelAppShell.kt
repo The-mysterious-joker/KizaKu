@@ -63,6 +63,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.kestrel.core.designsystem.GlassDockItem
 import com.kestrel.core.designsystem.LiquidGlassDock
+import com.kestrel.core.designsystem.NextFramePage
 import com.kestrel.core.designsystem.StyledBottomNavBar
 import com.kestrel.core.designsystem.kestrelScreenEnterTransition
 import com.kestrel.core.designsystem.kestrelScreenExitTransition
@@ -578,33 +579,37 @@ fun KestrelAppShell(
                 }
 
                 composable(KestrelRoute.Manga.route) {
-                    MangaScreen(
-                        onOpenMangaSourceSettings = { openSettingsAt(SettingsDestination.MANGA_SOURCE) },
-                        onOpenManga = { manga ->
-                            navController.navigate(mangaDetailsRoute(manga.extensionId, manga.sourceId, manga.url))
-                        },
-                        onOpenProvider = { sourceId, sourceName ->
-                            navController.navigate(mangaProviderRoute(sourceId, sourceName, isNovel = false))
-                        },
-                        appDeviceMode = customize.appDeviceMode,
-                        tvPosterScale = customize.tvPosterScale
-                    )
+                    NextFramePage(key = KestrelRoute.Manga.route) {
+                        MangaScreen(
+                            onOpenMangaSourceSettings = { openSettingsAt(SettingsDestination.MANGA_SOURCE) },
+                            onOpenManga = { manga ->
+                                navController.navigate(mangaDetailsRoute(manga.extensionId, manga.sourceId, manga.url))
+                            },
+                            onOpenProvider = { sourceId, sourceName ->
+                                navController.navigate(mangaProviderRoute(sourceId, sourceName, isNovel = false))
+                            },
+                            appDeviceMode = customize.appDeviceMode,
+                            tvPosterScale = customize.tvPosterScale
+                        )
+                    }
                 }
 
                 // Dedicated Novel Reader Catalog Tab
                 composable(KestrelRoute.Novels.route) {
-                    NovelCatalogScreen(
-                        onOpenNovelSources = { openSettingsAt(SettingsDestination.NOVEL_SOURCE) },
-                        onOpenNovel = { novel ->
-                            navController.navigate(novelDetailsRoute(novel.extensionId, novel.sourceId, novel.url))
-                        },
-                        onContinueChapter = { extId, srcId, nUrl, chUrl ->
-                            navController.navigate(novelReaderRoute(extId, srcId, nUrl, chUrl))
-                        },
-                        onOpenProvider = { sourceId, sourceName ->
-                            navController.navigate(mangaProviderRoute(sourceId, sourceName, isNovel = true))
-                        }
-                    )
+                    NextFramePage(key = KestrelRoute.Novels.route) {
+                        NovelCatalogScreen(
+                            onOpenNovelSources = { openSettingsAt(SettingsDestination.NOVEL_SOURCE) },
+                            onOpenNovel = { novel ->
+                                navController.navigate(novelDetailsRoute(novel.extensionId, novel.sourceId, novel.url))
+                            },
+                            onContinueChapter = { extId, srcId, nUrl, chUrl ->
+                                navController.navigate(novelReaderRoute(extId, srcId, nUrl, chUrl))
+                            },
+                            onOpenProvider = { sourceId, sourceName ->
+                                navController.navigate(mangaProviderRoute(sourceId, sourceName, isNovel = true))
+                            }
+                        )
+                    }
                 }
 
                 composable(KestrelRoute.LiveTv.route) {

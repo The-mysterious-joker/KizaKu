@@ -2368,21 +2368,10 @@ private fun TvHomeGridDiscoveryLayout(
             Column(
                 modifier = Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
+                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
             ) {
-                Cinematic3DPerspectiveCard(
-                    active = true,
-                    modifier = Modifier.widthIn(max = 520.dp)
-                ) {
-                    CinematicCardPairSkeleton(active = true)
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    CinematicGreenSpinner(size = 20.dp, strokeWidth = 2.2.dp, active = true)
-                    CinematicAnticipationText(active = true)
-                }
+                CinematicCardPairSkeleton(active = true)
+                CinematicAnticipationText(active = true)
             }
         } else if (flatItems.isEmpty() && selectedService != StreamingServiceFilter.ALL) {
             TvServiceStatus(title = selectedService.tvTitle(), loading = false, onRetry = null)

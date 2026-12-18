@@ -156,8 +156,11 @@ class HomeViewModel @Inject constructor(
     private var loadMoreJob: Job? = null
 
     init {
-        TmdbUserKeyStore.initialize(appContext)
-        KizakuLiveRecommendationsStore.loadCached(appContext)
+        viewModelScope.launch(Dispatchers.IO) {
+            TmdbUserKeyStore.initialize(appContext)
+            KizakuLiveRecommendationsStore.loadCached(appContext)
+            loadCatalogSnapshotFromDisk()
+        }
         viewModelScope.launch {
             TmdbUserKeyStore.credentials.collect { creds ->
                 val wasActive = _uiState.value.tmdbPersonalKeyActive
@@ -172,9 +175,6 @@ class HomeViewModel @Inject constructor(
                     )
                 }
             }
-        }
-        viewModelScope.launch(Dispatchers.IO) {
-            loadCatalogSnapshotFromDisk()
         }
         if (KestrelPerfGuards.shouldRunHomeInitialSync()) {
             viewModelScope.launch(Dispatchers.IO) {

@@ -1770,9 +1770,24 @@ class SettingsViewModel @Inject constructor(
     // ==================== NAVIGATION BAR CUSTOMIZATION ====================
 
     fun setNavBarStyle(style: NavBarStyleMode) {
-        updateCustomize { it.copy(navBarStyle = style) }
-        if (style == NavBarStyleMode.HIKARI) {
-            KestrelAtelierStore.updateCanvasDock { it.copy(navBarPreset = AtelierNavBarPreset.HIKARI) }
+        updateCustomize {
+            it.copy(
+                navBarStyle = style,
+                anisuRedesign = it.anisuRedesign.copy(
+                    navBar = it.anisuRedesign.navBar.copy(
+                        hikariIndicatorStyle = (style == NavBarStyleMode.HIKARI)
+                    )
+                )
+            )
+        }
+        KestrelAtelierStore.updateCanvasDock {
+            it.copy(
+                navBarPreset = if (style == NavBarStyleMode.HIKARI) {
+                    AtelierNavBarPreset.HIKARI
+                } else {
+                    AtelierNavBarPreset.AURA_GLASS
+                }
+            )
         }
     }
 

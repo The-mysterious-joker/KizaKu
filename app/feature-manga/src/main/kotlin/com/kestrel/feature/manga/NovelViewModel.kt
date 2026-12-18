@@ -12,13 +12,18 @@ import com.kestrel.domain.model.MangaProgressInfo
 import com.kestrel.domain.model.MangaSummary
 import com.kestrel.domain.model.NovelChapterContent
 import com.kestrel.domain.model.NovelReaderSettings
+import com.kestrel.core.designsystem.KestrelPerfGuards
 import com.kestrel.domain.repository.MangaRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.net.URLDecoder
@@ -73,47 +78,55 @@ class NovelCatalogViewModel @Inject constructor(
     private val catalogRequestSeq = AtomicLong(0L)
 
     init {
-        viewModelScope.launch {
-            mangaRepository.ensureDefaultMangaRepositoriesSeeded()
-        }
-        viewModelScope.launch {
-            var previousIds: Set<String>? = null
-            mangaRepository.extensions.collect { exts ->
-                val installedNovels = exts.filter { ext ->
-                    val pkgLow = ext.packageName.lowercase()
-                    val nameLow = ext.name.lowercase().trim()
-                    val isTrackerOnly = nameLow in setOf(
-                        "anilist", "myanimelist", "kitsu", "mangaupdates", "mangabaka", "shikimori", "simkl"
-                    ) || pkgLow.endsWith(".anilist") ||
-                        pkgLow.endsWith(".mangabaka") ||
-                        pkgLow.endsWith(".myanimelist") ||
-                        pkgLow.endsWith(".kitsu") ||
-                        pkgLow.endsWith(".mangaupdates")
-                    ext.installState == MangaExtensionInstallState.INSTALLED &&
-                        ext.isNovelExtension &&
-                        !ext.packageName.contains(".animeextension.", ignoreCase = true) &&
-                        !isTrackerOnly
-                }
-                _uiState.update { cur ->
-                    val currentSelected = cur.selectedSourceId
-                    val stillValid = currentSelected == null || installedNovels.any { plugin ->
-                        plugin.id == currentSelected ||
-                            plugin.packageName == currentSelected ||
-                            plugin.sources.any { s -> s.id == currentSelected }
-                    }
-                    cur.copy(
-                        installedNovelPlugins = installedNovels,
-                        selectedSourceId = if (stillValid) currentSelected else null
-                    )
-                }
+        if (KestrelPerfGuards.shouldRunMangaSeed()) {
+            viewModelScope.launch(Dispatchers.IO) {
+                mangaRepository.ensureDefaultMangaRepositoriesSeeded()
             }
         }
         viewModelScope.launch {
+            mangaRepository.extensions
+                .map { exts ->
+                    exts.filter { ext ->
+                        val pkgLow = ext.packageName.lowercase()
+                        val nameLow = ext.name.lowercase().trim()
+                        val isTrackerOnly = nameLow in setOf(
+                            "anilist", "myanimelist", "kitsu", "mangaupdates", "mangabaka", "shikimori", "simkl"
+                        ) || pkgLow.endsWith(".anilist") ||
+                            pkgLow.endsWith(".mangabaka") ||
+                            pkgLow.endsWith(".myanimelist") ||
+                            pkgLow.endsWith(".kitsu") ||
+                            pkgLow.endsWith(".mangaupdates")
+                        ext.installState == MangaExtensionInstallState.INSTALLED &&
+                            ext.isNovelExtension &&
+                            !ext.packageName.contains(".animeextension.", ignoreCase = true) &&
+                            !isTrackerOnly
+                    }
+                }
+                .distinctUntilChanged()
+                .flowOn(Dispatchers.Default)
+                .collect { installedNovels ->
+                    _uiState.update { cur ->
+                        val currentSelected = cur.selectedSourceId
+                        val stillValid = currentSelected == null || installedNovels.any { plugin ->
+                            plugin.id == currentSelected ||
+                                plugin.packageName == currentSelected ||
+                                plugin.sources.any { s -> s.id == currentSelected }
+                        }
+                        cur.copy(
+                            installedNovelPlugins = installedNovels,
+                            selectedSourceId = if (stillValid) currentSelected else null
+                        )
+                    }
+                }
+        }
+        viewModelScope.launch {
+            val novelIdsFlow = mangaRepository.extensions
+                .map { exts -> exts.filter { it.isNovelExtension }.map { it.id }.toSet() }
+                .distinctUntilChanged()
             combine(
                 mangaRepository.libraryEntries,
-                mangaRepository.extensions
-            ) { entries, exts ->
-                val novelIds = exts.filter { it.isNovelExtension }.map { it.id }.toSet()
+                novelIdsFlow
+            ) { entries, novelIds ->
                 entries.filter { entry ->
                     entry.extensionId in novelIds ||
                         entry.extensionId.startsWith("lnreader:", ignoreCase = true) ||
@@ -126,9 +139,12 @@ class NovelCatalogViewModel @Inject constructor(
                         entry.sourceId.startsWith("ireader:", ignoreCase = true) ||
                         entry.sourceId.startsWith("legado:", ignoreCase = true)
                 }.sortedByDescending { it.updatedAtEpochMs }
-            }.collect { novelEntries ->
-                _uiState.update { it.copy(continueReading = novelEntries) }
             }
+                .distinctUntilChanged()
+                .flowOn(Dispatchers.Default)
+                .collect { novelEntries ->
+                    _uiState.update { it.copy(continueReading = novelEntries) }
+                }
         }
     }
 

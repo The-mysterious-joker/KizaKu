@@ -14,13 +14,18 @@ import com.kestrel.domain.model.MangaProgressInfo
 import com.kestrel.domain.model.MangaReaderSettings
 import com.kestrel.domain.model.MangaSectionRow
 import com.kestrel.domain.model.MangaSummary
+import com.kestrel.core.designsystem.KestrelPerfGuards
 import com.kestrel.domain.repository.MangaRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.net.URLDecoder
@@ -55,38 +60,46 @@ class MangaViewModel @Inject constructor(
     private val requestSeq = AtomicLong(0L)
 
     init {
-        viewModelScope.launch {
-            mangaRepository.ensureDefaultMangaRepositoriesSeeded()
-        }
-        viewModelScope.launch {
-            var previousIds: Set<String>? = null
-            mangaRepository.extensions.collect { exts ->
-                val installedManga = exts.filter { ext ->
-                    val isAnimeVideoPkg = ext.packageName.contains(".animeextension.", ignoreCase = true)
-                    val pkgLow = ext.packageName.lowercase()
-                    val nameLow = ext.name.lowercase().trim()
-                    val isTrackerOnly = nameLow in setOf(
-                        "anilist", "myanimelist", "kitsu", "mangaupdates", "mangabaka", "shikimori", "simkl"
-                    ) || pkgLow.endsWith(".anilist") ||
-                        pkgLow.endsWith(".mangabaka") ||
-                        pkgLow.endsWith(".myanimelist") ||
-                        pkgLow.endsWith(".kitsu") ||
-                        pkgLow.endsWith(".mangaupdates")
-                    ext.installState == MangaExtensionInstallState.INSTALLED &&
-                        !ext.isNovelExtension &&
-                        !isAnimeVideoPkg &&
-                        !isTrackerOnly &&
-                        (ext.sources.isEmpty() || ext.sources.any { !it.isVideo })
-                }
-                _uiState.update { it.copy(installedExtensions = installedManga) }
+        if (KestrelPerfGuards.shouldRunMangaSeed()) {
+            viewModelScope.launch(Dispatchers.IO) {
+                mangaRepository.ensureDefaultMangaRepositoriesSeeded()
             }
         }
         viewModelScope.launch {
+            mangaRepository.extensions
+                .map { exts ->
+                    exts.filter { ext ->
+                        val isAnimeVideoPkg = ext.packageName.contains(".animeextension.", ignoreCase = true)
+                        val pkgLow = ext.packageName.lowercase()
+                        val nameLow = ext.name.lowercase().trim()
+                        val isTrackerOnly = nameLow in setOf(
+                            "anilist", "myanimelist", "kitsu", "mangaupdates", "mangabaka", "shikimori", "simkl"
+                        ) || pkgLow.endsWith(".anilist") ||
+                            pkgLow.endsWith(".mangabaka") ||
+                            pkgLow.endsWith(".myanimelist") ||
+                            pkgLow.endsWith(".kitsu") ||
+                            pkgLow.endsWith(".mangaupdates")
+                        ext.installState == MangaExtensionInstallState.INSTALLED &&
+                            !ext.isNovelExtension &&
+                            !isAnimeVideoPkg &&
+                            !isTrackerOnly &&
+                            (ext.sources.isEmpty() || ext.sources.any { !it.isVideo })
+                    }
+                }
+                .distinctUntilChanged()
+                .flowOn(Dispatchers.Default)
+                .collect { installedManga ->
+                    _uiState.update { it.copy(installedExtensions = installedManga) }
+                }
+        }
+        viewModelScope.launch {
+            val novelIdsFlow = mangaRepository.extensions
+                .map { exts -> exts.filter { it.isNovelExtension }.map { it.id }.toSet() }
+                .distinctUntilChanged()
             combine(
                 mangaRepository.libraryEntries,
-                mangaRepository.extensions
-            ) { entries, exts ->
-                val novelExtensionIds = exts.filter { it.isNovelExtension }.map { it.id }.toSet()
+                novelIdsFlow
+            ) { entries, novelExtensionIds ->
                 entries.filterNot { entry ->
                     entry.extensionId in novelExtensionIds ||
                         entry.extensionId.startsWith("lnreader:", ignoreCase = true) ||
@@ -95,9 +108,12 @@ class MangaViewModel @Inject constructor(
                         entry.extensionId.startsWith("anymex.novel.", ignoreCase = true) ||
                         entry.sourceId.startsWith("lnreader:", ignoreCase = true)
                 }
-            }.collect { mangaOnlyEntries ->
-                _uiState.update { it.copy(libraryEntries = mangaOnlyEntries) }
             }
+                .distinctUntilChanged()
+                .flowOn(Dispatchers.Default)
+                .collect { mangaOnlyEntries ->
+                    _uiState.update { it.copy(libraryEntries = mangaOnlyEntries) }
+                }
         }
     }
 

@@ -68,6 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kestrel.core.designsystem.KestrelTheme
 import coil3.compose.AsyncImage
 import com.kestrel.core.designsystem.AnisuFrostedCard
 import com.kestrel.core.designsystem.AnisuFrostedTopBar
@@ -328,7 +329,7 @@ internal fun NovelsAndMangaInstallsPage(
                                         text = "${scopedRepos.size}",
                                         fontSize = 22.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color.White
+                                        color = style.textPrimary
                                     )
                                     Text(
                                         text = "Repositories",
@@ -357,7 +358,7 @@ internal fun NovelsAndMangaInstallsPage(
                                         text = "${installedPlugins.size}",
                                         fontSize = 22.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color.White
+                                        color = style.textPrimary
                                     )
                                     Text(
                                         text = "Installed",
@@ -479,7 +480,7 @@ internal fun NovelsAndMangaInstallsPage(
                             ) {
                                 Text(
                                     text = "No Novel or Manga plugins installed yet",
-                                    color = Color.White,
+                                    color = style.textPrimary,
                                     fontSize = 14.5.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -530,7 +531,7 @@ internal fun NovelsAndMangaInstallsPage(
                                 text = "Add Repository",
                                 fontSize = 14.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color.White
+                                color = style.textPrimary
                             )
                         }
                     }
@@ -558,27 +559,28 @@ internal fun NovelsAndMangaInstallsPage(
                             contentDescription = "More options",
                             onClick = { showHeaderMenu = true }
                         )
+                        val isLight = KestrelTheme.colors.isLightTheme
                         DropdownMenu(
                             expanded = showHeaderMenu,
                             onDismissRequest = { showHeaderMenu = false },
-                            containerColor = Color(0xFF16191F)
+                            containerColor = if (isLight) KestrelTheme.colors.surfaceLow else Color(0xFF16191F)
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Explore & Download Plugins", color = Color.White) },
+                                text = { Text("Explore & Download Plugins", color = style.textPrimary) },
                                 onClick = {
                                     showHeaderMenu = false
                                     onOpenPluginDownload(null)
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Restore Default Repos", color = Color.White) },
+                                text = { Text("Restore Default Repos", color = style.textPrimary) },
                                 onClick = {
                                     showHeaderMenu = false
                                     onRestoreDefaults()
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Add Custom Repository", color = Color.White) },
+                                text = { Text("Add Custom Repository", color = style.textPrimary) },
                                 onClick = {
                                     showHeaderMenu = false
                                     showAddRepoDialog = true
@@ -610,13 +612,14 @@ internal fun NovelsAndMangaInstallsPage(
     }
 
     if (showAddRepoDialog) {
+        val isLight = KestrelTheme.colors.isLightTheme
         AlertDialog(
             onDismissRequest = { showAddRepoDialog = false },
-            containerColor = Color(0xFF16191F),
+            containerColor = if (isLight) KestrelTheme.colors.surfaceLow else Color(0xFF16191F),
             title = {
                 Text(
                     text = "Add Novels or Manga Repository",
-                    color = Color.White,
+                    color = style.textPrimary,
                     fontWeight = FontWeight.Bold
                 )
             },
@@ -809,7 +812,7 @@ internal fun NovelsAndMangaDownloadPage(
                             ) {
                                 Text(
                                     text = "Explore & Install Plugins",
-                                    color = Color.White,
+                                    color = style.textPrimary,
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -929,7 +932,7 @@ internal fun NovelsAndMangaDownloadPage(
                             ) {
                                 Text(
                                     text = appName,
-                                    color = Color.White,
+                                    color = style.textPrimary,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -1050,7 +1053,7 @@ private fun NovelsAuraActionCard(
             Spacer(Modifier.width(6.dp))
             Text(
                 text = label,
-                color = Color.White,
+                color = style.textPrimary,
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -1139,7 +1142,7 @@ private fun NovelsRepoRowCard(
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = repo.name,
-                    color = Color.White,
+                    color = style.textPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -1177,25 +1180,26 @@ private fun NovelsRepoRowCard(
                         )
                     }
                 }
+                val isLight = KestrelTheme.colors.isLightTheme
                 DropdownMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
-                    containerColor = Color(0xFF16191F)
+                    containerColor = if (isLight) KestrelTheme.colors.surfaceLow else Color(0xFF16191F)
                 ) {
                     DropdownMenuItem(
-                        text = { Text("Browse Plugins", color = Color.White) },
+                        text = { Text("Browse Plugins", color = style.textPrimary) },
                         onClick = { menuExpanded = false; onClick() }
                     )
                     DropdownMenuItem(
-                        text = { Text("Refresh Repository", color = Color.White) },
+                        text = { Text("Refresh Repository", color = style.textPrimary) },
                         onClick = { menuExpanded = false; onRefresh() }
                     )
                     DropdownMenuItem(
-                        text = { Text("Install All", color = Color.White) },
+                        text = { Text("Install All", color = style.textPrimary) },
                         onClick = { menuExpanded = false; onInstallAll() }
                     )
                     DropdownMenuItem(
-                        text = { Text("Remove Repository", color = Color(0xFFFB7185)) },
+                        text = { Text("Remove Repository", color = if (isLight) Color(0xFFDC2626) else Color(0xFFFB7185)) },
                         onClick = { menuExpanded = false; onDelete() }
                     )
                 }
@@ -1233,7 +1237,7 @@ private fun InstalledNovelMangaRowCard(
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = extension.name,
-                    color = Color.White,
+                    color = style.textPrimary,
                     fontSize = 14.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -1246,6 +1250,7 @@ private fun InstalledNovelMangaRowCard(
                     maxLines = 1
                 )
             }
+            val isLight = KestrelTheme.colors.isLightTheme
             Text(
                 text = "v${extension.versionName.ifBlank { "1.0" }}",
                 color = style.textSecondary,
@@ -1253,8 +1258,8 @@ private fun InstalledNovelMangaRowCard(
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                    .background(if (isLight) KestrelTheme.colors.surfaceHigh else Color.White.copy(alpha = 0.08f))
+                    .border(0.75.dp, if (isLight) KestrelTheme.colors.borderSubtle else Color.White.copy(alpha = 0.14f), CircleShape)
                     .padding(horizontal = 9.dp, vertical = 4.dp)
             )
             Box {
@@ -1277,14 +1282,14 @@ private fun InstalledNovelMangaRowCard(
                 DropdownMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
-                    containerColor = Color(0xFF16191F)
+                    containerColor = if (isLight) KestrelTheme.colors.surfaceLow else Color(0xFF16191F)
                 ) {
                     DropdownMenuItem(
-                        text = { Text("Update / Reinstall", color = Color.White) },
+                        text = { Text("Update / Reinstall", color = style.textPrimary) },
                         onClick = { menuExpanded = false; onReinstall() }
                     )
                     DropdownMenuItem(
-                        text = { Text("Uninstall", color = Color(0xFFFB7185)) },
+                        text = { Text("Uninstall", color = if (isLight) Color(0xFFDC2626) else Color(0xFFFB7185)) },
                         onClick = { menuExpanded = false; onUninstall() }
                     )
                 }
@@ -1324,7 +1329,7 @@ private fun NovelsPluginDownloadCard(
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     text = extension.name,
-                    color = Color.White,
+                    color = style.textPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -1348,14 +1353,21 @@ private fun NovelsPluginDownloadCard(
                 )
             }
 
+            val isLight = KestrelTheme.colors.isLightTheme
             Column(
                 modifier = Modifier
                     .width(72.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(if (installed) accent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.08f))
+                    .background(
+                        if (installed) accent.copy(alpha = 0.16f)
+                        else if (isLight) KestrelTheme.colors.surfaceHigh
+                        else Color.White.copy(alpha = 0.08f)
+                    )
                     .border(
                         1.dp,
-                        if (installed) accent.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.14f),
+                        if (installed) accent.copy(alpha = 0.45f)
+                        else if (isLight) KestrelTheme.colors.borderSubtle
+                        else Color.White.copy(alpha = 0.14f),
                         RoundedCornerShape(14.dp)
                     )
                     .clickable(enabled = !busy) {
@@ -1391,12 +1403,12 @@ private fun NovelsPluginDownloadCard(
                         Icon(
                             imageVector = Icons.Outlined.Download,
                             contentDescription = "Install",
-                            tint = Color.White,
+                            tint = style.textPrimary,
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
                             text = "Install",
-                            color = Color.White,
+                            color = style.textPrimary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -1467,9 +1479,10 @@ private fun NovelsBannerCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            val errorInk = if (KestrelTheme.colors.isLightTheme) Color(0xFFDC2626) else Color(0xFFFCA5A5)
             Text(
                 text = message,
-                color = if (isError) Color(0xFFFCA5A5) else Color.White,
+                color = if (isError) errorInk else style.textPrimary,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f)

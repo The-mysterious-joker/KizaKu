@@ -57,6 +57,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import coil3.compose.AsyncImage
 import com.kestrel.core.designsystem.AnisuFrostedCard
 import com.kestrel.core.designsystem.AnisuFrostedTopBar
+import com.kestrel.core.designsystem.KestrelTheme
 import com.kestrel.core.designsystem.WithoutPlatformOverscroll
 import com.kestrel.core.designsystem.kestrelNavClearance
 import com.kestrel.core.designsystem.rememberKestrelFling
@@ -161,7 +162,7 @@ fun BrowseRepositoryPage(
                                         searchedRepos.size.toString(),
                                         fontSize = 20.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color.White
+                                        color = style.textPrimary
                                     )
                                     Text(
                                         "Discovered",
@@ -188,7 +189,7 @@ fun BrowseRepositoryPage(
                                         addedCount.toString(),
                                         fontSize = 20.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color.White
+                                        color = style.textPrimary
                                     )
                                     Text(
                                         "Added",
@@ -336,7 +337,7 @@ fun BrowseRepositoryPage(
                                     "No repositories matched \"${ui.searchQuery}\"",
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color.White
+                                    color = style.textPrimary
                                 )
                                 Text(
                                     "Tap Search GitHub below to query live GitHub repositories for this keyword.",
@@ -437,7 +438,7 @@ private fun DiscoveredRepoAuraCard(
                             text = repo.displayName,
                             fontSize = 15.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
+                            color = style.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
@@ -512,12 +513,13 @@ private fun DiscoveredRepoAuraCard(
                         Text("Open & Download", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = onAccent)
                     }
                 }
+                val isLight = KestrelTheme.colors.isLightTheme
                 Box(
                     modifier = Modifier
                         .height(40.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                        .background(if (isLight) KestrelTheme.colors.surfaceHigh else Color.White.copy(alpha = 0.08f))
+                        .border(1.dp, if (isLight) KestrelTheme.colors.borderSubtle else Color.White.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
                         .clickable(enabled = !isAdding, onClick = if (repo.isAdded) onOpen else onAdd)
                         .padding(horizontal = 14.dp),
                     contentAlignment = Alignment.Center
@@ -532,7 +534,7 @@ private fun DiscoveredRepoAuraCard(
                             Icon(
                                 imageVector = if (repo.isAdded) Icons.Outlined.Check else Icons.Outlined.Add,
                                 contentDescription = null,
-                                tint = if (repo.isAdded) accent else Color.White,
+                                tint = if (repo.isAdded) accent else style.textPrimary,
                                 modifier = Modifier.size(15.dp)
                             )
                         }
@@ -544,7 +546,7 @@ private fun DiscoveredRepoAuraCard(
                             },
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (repo.isAdded) accent else Color.White
+                            color = if (repo.isAdded) accent else style.textPrimary
                         )
                     }
                 }
@@ -622,7 +624,7 @@ private fun RepoProvidersInspectView(
                     item(key = "inspect_empty") {
                         AnisuFrostedCard(blurSettings = blur, modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("No providers parsed yet", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                Text("No providers parsed yet", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = style.textPrimary)
                                 Text("Source URL: ${repo.manifestUrl}", fontSize = 12.sp, color = style.textSecondary)
                             }
                         }
@@ -657,15 +659,16 @@ private fun RepoProvidersInspectView(
                                         }
                                     }
                                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(prov.name, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(prov.name, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = style.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(repo.ecosystem.badge, fontSize = 11.sp, color = accent, fontWeight = FontWeight.SemiBold)
                                     }
+                                    val isLight = KestrelTheme.colors.isLightTheme
                                     if (!prov.isMangaOrNovel) {
                                         Box(
                                             modifier = Modifier
                                                 .size(34.dp)
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .background(Color.White.copy(alpha = 0.08f))
+                                                .background(if (isLight) KestrelTheme.colors.surfaceHigh else Color.White.copy(alpha = 0.08f))
                                                 .clickable(enabled = prov.id !in testingIds) { onTest(prov) },
                                             contentAlignment = Alignment.Center
                                         ) {
@@ -771,10 +774,11 @@ private fun BrowseBannerCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            val errColor = if (KestrelTheme.colors.isLightTheme) Color(0xFFDC2626) else Color(0xFFFCA5A5)
             Text(
                 text = message,
                 fontSize = 13.sp,
-                color = if (isError) Color(0xFFFCA5A5) else Color.White,
+                color = if (isError) errColor else style.textPrimary,
                 modifier = Modifier.weight(1f)
             )
             Spacer(Modifier.width(8.dp))

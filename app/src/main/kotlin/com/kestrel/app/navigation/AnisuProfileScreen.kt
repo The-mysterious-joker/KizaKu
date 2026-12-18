@@ -124,9 +124,18 @@ import com.kestrel.domain.model.AnisuUiRedesignSettings
 import com.kestrel.domain.model.CatalogRow
 import com.kestrel.domain.model.LibraryEntry
 import com.kestrel.domain.model.MediaSummary
+import com.kestrel.domain.model.MangaProgressInfo
+import com.kestrel.domain.model.MediaType
 import com.kestrel.domain.model.UserProfile
 import com.kestrel.domain.model.WatchlistBucket
 import com.kestrel.feature.home.AnisuPosterCard
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import java.util.Calendar
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 enum class ProfileLibraryOverlay {
@@ -177,7 +186,9 @@ fun AnisuProfileScreen(
     activeProviderName: String? = null,
     onOpenCommunity: () -> Unit = {},
     initialLibraryOverlay: ProfileLibraryOverlay? = null,
-    onConsumeInitialLibraryOverlay: () -> Unit = {}
+    onConsumeInitialLibraryOverlay: () -> Unit = {},
+    libraryHistory: List<LibraryEntry> = emptyList(),
+    mangaProgress: List<MangaProgressInfo> = emptyList()
 ) {
     val context = LocalContext.current
     val colors = KestrelTheme.colors
@@ -528,7 +539,7 @@ fun AnisuProfileScreen(
                                 } else {
                                     Text(
                                         text = profileName.firstOrNull()?.uppercase() ?: "G",
-                                        color = KestrelTheme.colors.textPrimary,
+                                        color = Color.White,
                                         fontSize = 26.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -537,6 +548,9 @@ fun AnisuProfileScreen(
 
                             Spacer(Modifier.width(16.dp))
 
+                            val bannerPrimaryInk = if (hasBanner) Color.White else colors.textPrimary
+                            val bannerSecondaryInk = if (hasBanner) Color.White.copy(alpha = 0.85f) else colors.textSecondary
+
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -544,7 +558,7 @@ fun AnisuProfileScreen(
                                 ) {
                                     Text(
                                         text = profileName.ifBlank { "Guest" },
-                                        color = KestrelTheme.colors.textPrimary,
+                                        color = bannerPrimaryInk,
                                         fontSize = 22.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
@@ -563,7 +577,7 @@ fun AnisuProfileScreen(
                                 Spacer(Modifier.height(2.dp))
                                 Text(
                                     text = connectedProviderLabel ?: activeProfile.subtitle.ifBlank { "Local account" },
-                                    color = KestrelTheme.colors.textSecondary,
+                                    color = bannerSecondaryInk,
                                     fontSize = 13.5.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -580,7 +594,7 @@ fun AnisuProfileScreen(
                                     ) {
                                         Icon(Icons.Rounded.AutoAwesome, null, tint = nameplateSpec.third, modifier = Modifier.size(11.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text(nameplateSpec.first, color = KestrelTheme.colors.textPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(nameplateSpec.first, color = Color.White, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
                                     }
                                 }
                                 if (guild.showTrackerBadges && (
@@ -669,48 +683,69 @@ fun AnisuProfileScreen(
                     ) {
                         Row(
                             modifier = Modifier
-                                .weight(1f)
+                                .weight(1.24f)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(accent.copy(alpha = 0.16f))
                                 .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
                                 .clickable { showRecommendDialog = true }
-                                .padding(horizontal = 10.dp, vertical = 10.dp),
+                                .padding(horizontal = 6.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center
                         ) {
-                            Icon(Icons.Rounded.Add, contentDescription = "Recommend", tint = accent, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text("Recommend", color = KestrelTheme.colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Icon(Icons.Rounded.Add, contentDescription = "Recommend", tint = accent, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "Recommend",
+                                color = KestrelTheme.colors.textPrimary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
                         Row(
                             modifier = Modifier
-                                .weight(1f)
+                                .weight(0.84f)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(colors.surfaceLow)
                                 .border(1.dp, colors.borderSubtle, RoundedCornerShape(14.dp))
                                 .clickable { showStatsDialog = true }
-                                .padding(horizontal = 10.dp, vertical = 10.dp),
+                                .padding(horizontal = 6.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center
                         ) {
-                            Icon(Icons.Rounded.BarChart, contentDescription = "Stats", tint = accent, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text("Stats", color = KestrelTheme.colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Icon(Icons.Rounded.BarChart, contentDescription = "Stats", tint = accent, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "Stats",
+                                color = KestrelTheme.colors.textPrimary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
                         Row(
                             modifier = Modifier
-                                .weight(1f)
+                                .weight(1.04f)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(colors.surfaceLow)
                                 .border(1.dp, colors.borderSubtle, RoundedCornerShape(14.dp))
                                 .clickable(onClick = onOpenCommunity)
-                                .padding(horizontal = 10.dp, vertical = 10.dp),
+                                .padding(horizontal = 6.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center
                         ) {
-                            Icon(Icons.Rounded.Groups, contentDescription = "Community", tint = accent, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text("Community", color = KestrelTheme.colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Icon(Icons.Rounded.Groups, contentDescription = "Community", tint = accent, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "Community",
+                                color = KestrelTheme.colors.textPrimary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
                     }
 
@@ -929,7 +964,8 @@ fun AnisuProfileScreen(
     }
 
     if (showStatsDialog) {
-        val totalTracked = (watching + completed + planning + favorites + dropped).distinctBy { it.mediaId }.size
+        val totalTracked = (libraryHistory + watching + completed + planning + favorites + dropped)
+            .distinctBy { it.mediaId }.size + mangaProgress.size
         val postedRecommendations = atelier.circleCommunity.recommendations.count { rec ->
             rec.createdByMe || rec.curatorNotes.any { it.isMine }
         }
@@ -944,6 +980,8 @@ fun AnisuProfileScreen(
             points = guild.points,
             purchasedBadgeIds = guild.purchasedBadgeIds,
             equippedBadgeIds = guild.equippedBadgeIds,
+            libraryHistory = (libraryHistory + watching + completed).distinctBy { it.mediaId },
+            mangaProgress = mangaProgress,
             accent = accent,
             onAccent = onAccent,
             onDismiss = { showStatsDialog = false }
@@ -1115,7 +1153,7 @@ private fun ProfileRecommendPickDialog(
                             modifier = Modifier
                                 .width(86.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(if (picked) accent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f))
+                                .background(if (picked) accent.copy(alpha = 0.22f) else KestrelTheme.colors.surfaceHigh)
                                 .border(
                                     1.dp,
                                     if (picked) accent else Color.Transparent,
@@ -1356,6 +1394,213 @@ private fun ProfileRecommendPickDialog(
     }
 }
 
+private data class KizakuFavoriteStat(
+    val title: String,
+    val coverUrl: String?,
+    val metricLabel: String,
+    val badgeLabel: String
+)
+
+private data class KizakuRankTier(
+    val level: Int,
+    val title: String,
+    val prevThreshold: Int,
+    val nextThreshold: Int,
+    val nextLabel: String
+)
+
+private data class KizakuUsageStats(
+    val timeSpentLabel: String,
+    val itemsConsumed: Int,
+    val daysActive: Int,
+    val rankLevel: Int,
+    val rankTitle: String,
+    val rankProgress: Float,
+    val xpTotal: Int,
+    val nextRankText: String,
+    val avgEpisodesPerDay: Float,
+    val avgChaptersPerDay: Float,
+    val currentStreakDays: Int,
+    val longestStreakDays: Int,
+    val favoriteTitle: KizakuFavoriteStat?,
+    val heatmapLevels: List<Int>
+)
+
+private fun epochMsToDayNumber(epochMs: Long): Long {
+    val cal = Calendar.getInstance()
+    cal.timeInMillis = epochMs
+    cal.set(Calendar.HOUR_OF_DAY, 0)
+    cal.set(Calendar.MINUTE, 0)
+    cal.set(Calendar.SECOND, 0)
+    cal.set(Calendar.MILLISECOND, 0)
+    return TimeUnit.MILLISECONDS.toDays(cal.timeInMillis)
+}
+
+private fun formatDurationCompact(totalMs: Long): String {
+    val totalMinutes = (totalMs / 60_000L).coerceAtLeast(0L)
+    if (totalMinutes < 60L) return "${totalMinutes}m"
+    val hours = totalMinutes / 60L
+    val mins = totalMinutes % 60L
+    return if (hours >= 24L || mins == 0L) "${hours}h" else "${hours}h ${mins}m"
+}
+
+private fun computeRealUsageStats(
+    libraryHistory: List<LibraryEntry>,
+    mangaProgress: List<MangaProgressInfo>,
+    points: Int
+): KizakuUsageStats {
+    val mediaWatchMsMap = LinkedHashMap<String, Long>()
+    libraryHistory.forEach { entry ->
+        val effectiveMs = when {
+            entry.lastPositionMs > 0L -> entry.lastPositionMs
+            entry.durationMs > 0L -> entry.durationMs
+            else -> 0L
+        }
+        mediaWatchMsMap[entry.mediaId] = effectiveMs
+    }
+    val videoWatchMs = mediaWatchMsMap.values.sum()
+    val watchedVideoTitles = libraryHistory.count { it.lastPositionMs > 0L || it.durationMs > 0L }
+    val watchedEpisodesEst = libraryHistory.sumOf { entry ->
+        val parsedEp = entry.lastEpisodeLabel?.let { label ->
+            Regex("""(\d+)""").find(label)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        }
+        when {
+            parsedEp != null && parsedEp > 0 -> parsedEp
+            entry.lastPositionMs > 0L -> 1
+            else -> 0
+        }
+    }
+
+    val readChaptersTotal = mangaProgress.sumOf { progress ->
+        val explicitCount = progress.readChapterIds.size
+        if (explicitCount > 0) explicitCount else if (!progress.lastChapterId.isNullOrBlank()) 1 else 0
+    }
+    val readingMs = readChaptersTotal * 6L * 60_000L
+    val totalMs = videoWatchMs + readingMs
+    val totalHours = (totalMs / 3_600_000L).toInt()
+
+    val dayCounts = HashMap<Long, Int>()
+    libraryHistory.forEach { entry ->
+        if (entry.updatedAtEpochMs > 0L) {
+            val day = epochMsToDayNumber(entry.updatedAtEpochMs)
+            dayCounts[day] = (dayCounts[day] ?: 0) + 1
+        }
+    }
+    mangaProgress.forEach { progress ->
+        if (progress.updatedAtEpochMs > 0L) {
+            val day = epochMsToDayNumber(progress.updatedAtEpochMs)
+            val weight = progress.readChapterIds.size.coerceIn(1, 3)
+            dayCounts[day] = (dayCounts[day] ?: 0) + weight
+        }
+    }
+
+    val daysActive = dayCounts.size
+    val todayDay = epochMsToDayNumber(System.currentTimeMillis())
+    val sortedDays = dayCounts.keys.sorted()
+
+    var longestStreak = 0
+    var run = 0
+    var prevDay: Long? = null
+    for (day in sortedDays) {
+        if (prevDay != null && day == prevDay + 1L) {
+            run++
+        } else {
+            run = 1
+        }
+        if (run > longestStreak) longestStreak = run
+        prevDay = day
+    }
+
+    var currentStreak = 0
+    var cursor = if (dayCounts.containsKey(todayDay)) todayDay else todayDay - 1L
+    while (dayCounts.containsKey(cursor)) {
+        currentStreak++
+        cursor--
+    }
+
+    val itemsConsumed = watchedVideoTitles + readChaptersTotal
+    val activeDivisor = daysActive.coerceAtLeast(1).toFloat()
+    val avgEpisodes = watchedEpisodesEst.toFloat() / activeDivisor
+    val avgChapters = readChaptersTotal.toFloat() / activeDivisor
+
+    val xpTotal = (totalHours * 120) + (readChaptersTotal * 25) + (watchedVideoTitles * 60) + (daysActive * 40) + (points * 2)
+    val tier = when {
+        xpTotal < 300 -> KizakuRankTier(1, "Casual Viewer", 0, 300, "Night Binger")
+        xpTotal < 900 -> KizakuRankTier(2, "Night Binger", 300, 900, "Seasoned Otaku")
+        xpTotal < 2200 -> KizakuRankTier(3, "Seasoned Otaku", 900, 2200, "Archive Keeper")
+        xpTotal < 5000 -> KizakuRankTier(4, "Archive Keeper", 2200, 5000, "Mythic Curator")
+        else -> KizakuRankTier(5, "Mythic Curator", 5000, 5000, "Max")
+    }
+    val span = (tier.nextThreshold - tier.prevThreshold).coerceAtLeast(1)
+    val rankProgress = if (tier.level >= 5) 1f else ((xpTotal - tier.prevThreshold).toFloat() / span.toFloat()).coerceIn(0f, 1f)
+    val nextRankText = if (tier.level >= 5) {
+        "Max rank reached"
+    } else {
+        "${(tier.nextThreshold - xpTotal).coerceAtLeast(0)} XP to ${tier.nextLabel}"
+    }
+
+    val topVideo = libraryHistory
+        .filter { it.lastPositionMs > 0L || it.durationMs > 0L }
+        .maxByOrNull { it.lastPositionMs.coerceAtLeast(it.durationMs) }
+    val topManga = mangaProgress.maxByOrNull { it.readChapterIds.size }
+    val favoriteTitle = when {
+        topVideo != null && (topVideo.lastPositionMs >= 60_000L || topManga == null) -> {
+            val ms = topVideo.lastPositionMs.coerceAtLeast(topVideo.durationMs)
+            val badge = when (topVideo.type) {
+                MediaType.ANIME, MediaType.OVA -> "Anime"
+                MediaType.MOVIE -> "Movie"
+                MediaType.TV_SERIES -> "TV Show"
+                else -> "Stream"
+            }
+            KizakuFavoriteStat(
+                title = topVideo.title,
+                coverUrl = topVideo.posterUrl,
+                metricLabel = "${formatDurationCompact(ms)} watched",
+                badgeLabel = badge
+            )
+        }
+        topManga != null -> {
+            val chapters = topManga.readChapterIds.size.coerceAtLeast(if (!topManga.lastChapterId.isNullOrBlank()) 1 else 0)
+            KizakuFavoriteStat(
+                title = topManga.title,
+                coverUrl = topManga.coverUrl,
+                metricLabel = "$chapters chapter${if (chapters == 1) "" else "s"} read",
+                badgeLabel = "Manga"
+            )
+        }
+        else -> null
+    }
+
+    // Build 13 columns x 7 rows (91 days)
+    val heatmapLevels = (90 downTo 0).map { daysAgo ->
+        val count = dayCounts[todayDay - daysAgo] ?: 0
+        when {
+            count <= 0 -> 0
+            count == 1 -> 1
+            count == 2 -> 2
+            count <= 4 -> 3
+            else -> 4
+        }
+    }
+
+    return KizakuUsageStats(
+        timeSpentLabel = formatDurationCompact(totalMs),
+        itemsConsumed = itemsConsumed,
+        daysActive = daysActive,
+        rankLevel = tier.level,
+        rankTitle = tier.title,
+        rankProgress = rankProgress,
+        xpTotal = xpTotal,
+        nextRankText = nextRankText,
+        avgEpisodesPerDay = avgEpisodes,
+        avgChaptersPerDay = avgChapters,
+        currentStreakDays = currentStreak,
+        longestStreakDays = longestStreak,
+        favoriteTitle = favoriteTitle,
+        heatmapLevels = heatmapLevels
+    )
+}
+
 @Composable
 private fun ProfileStatsAndBadgeShopDialog(
     profileName: String,
@@ -1368,11 +1613,16 @@ private fun ProfileStatsAndBadgeShopDialog(
     points: Int,
     purchasedBadgeIds: Set<String>,
     equippedBadgeIds: List<String>,
+    libraryHistory: List<LibraryEntry>,
+    mangaProgress: List<MangaProgressInfo>,
     accent: Color,
     onAccent: Color,
     onDismiss: () -> Unit
 ) {
     var inspectedBadge by remember { mutableStateOf<KizakuUserBadge?>(null) }
+    val stats = remember(libraryHistory, mangaProgress, points) {
+        computeRealUsageStats(libraryHistory, mangaProgress, points)
+    }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
@@ -1381,7 +1631,7 @@ private fun ProfileStatsAndBadgeShopDialog(
                 .clip(RoundedCornerShape(26.dp))
                 .background(KestrelTheme.colors.surfaceLow)
                 .border(1.dp, KestrelTheme.colors.borderSubtle, RoundedCornerShape(26.dp))
-                .padding(20.dp)
+                .padding(18.dp)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -1390,9 +1640,9 @@ private fun ProfileStatsAndBadgeShopDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text("$profileName Stats & Badges", color = KestrelTheme.colors.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Text("Earn Watching Points by recommending & tracking titles", color = KestrelTheme.colors.textSecondary, fontSize = 11.5.sp)
+                    Text("Real watch time, reading streaks & XP rank", color = KestrelTheme.colors.textSecondary, fontSize = 11.5.sp)
                 }
                 Row(
                     modifier = Modifier
@@ -1408,6 +1658,245 @@ private fun ProfileStatsAndBadgeShopDialog(
                 }
             }
 
+            // Primary Real Activity KPIs
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ProfileStatBox("TIME SPENT", stats.timeSpentLabel, accent, Modifier.weight(1f))
+                ProfileStatBox("CONSUMED", stats.itemsConsumed.toString(), Color(0xFF34D399), Modifier.weight(1f))
+                ProfileStatBox("DAYS ACTIVE", stats.daysActive.toString(), Color(0xFF60A5FA), Modifier.weight(1f))
+            }
+
+            // Otaku Rank Card with progress ring & XP bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(KestrelTheme.colors.surfaceHigh)
+                    .border(1.dp, KestrelTheme.colors.borderSubtle, RoundedCornerShape(16.dp))
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                val trackColor = KestrelTheme.colors.borderSubtle
+                Box(
+                    modifier = Modifier.size(52.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val strokePx = 4.5.dp.toPx()
+                        drawArc(
+                            color = trackColor,
+                            startAngle = -90f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                            size = Size(size.width, size.height)
+                        )
+                        drawArc(
+                            color = accent,
+                            startAngle = -90f,
+                            sweepAngle = 360f * stats.rankProgress,
+                            useCenter = false,
+                            style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                            size = Size(size.width, size.height)
+                        )
+                    }
+                    Text(
+                        text = "${(stats.rankProgress * 100f).roundToInt()}%",
+                        color = KestrelTheme.colors.textPrimary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Lv. ${stats.rankLevel} — ${stats.rankTitle}",
+                            color = KestrelTheme.colors.textPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "${stats.xpTotal} XP",
+                            color = accent,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(CircleShape)
+                            .background(KestrelTheme.colors.borderSubtle)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(stats.rankProgress.coerceAtLeast(0.03f))
+                                .height(5.dp)
+                                .clip(CircleShape)
+                                .background(accent)
+                        )
+                    }
+                    Text(
+                        text = stats.nextRankText,
+                        color = KestrelTheme.colors.textSecondary,
+                        fontSize = 11.sp
+                    )
+                }
+            }
+
+            // Daily Averages Card
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(KestrelTheme.colors.surfaceHigh)
+                    .border(1.dp, KestrelTheme.colors.borderSubtle, RoundedCornerShape(16.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Daily averages", color = KestrelTheme.colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("AVG EPISODES", color = KestrelTheme.colors.textMuted, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
+                        Text(String.format(Locale.US, "%.1f /day", stats.avgEpisodesPerDay), color = KestrelTheme.colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("AVG CHAPTERS", color = KestrelTheme.colors.textMuted, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
+                        Text(String.format(Locale.US, "%.1f /day", stats.avgChaptersPerDay), color = KestrelTheme.colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("STREAK", color = KestrelTheme.colors.textMuted, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
+                        Text("${stats.currentStreakDays}d / ${stats.longestStreakDays}d", color = KestrelTheme.colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            // Favorite Title Card
+            stats.favoriteTitle?.let { fav ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(KestrelTheme.colors.surfaceHigh)
+                        .border(1.dp, KestrelTheme.colors.borderSubtle, RoundedCornerShape(16.dp))
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(48.dp)
+                            .height(66.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(KestrelTheme.colors.surface)
+                    ) {
+                        if (!fav.coverUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = fav.coverUrl,
+                                contentDescription = fav.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("FAVORITE TITLE", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = fav.title,
+                            color = KestrelTheme.colors.textPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(fav.metricLabel, color = KestrelTheme.colors.textSecondary, fontSize = 11.5.sp)
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(accent.copy(alpha = 0.16f))
+                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                            ) {
+                                Text(fav.badgeLabel, color = accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 13 x 7 Activity Heatmap (Last 91 Days)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(KestrelTheme.colors.surfaceHigh)
+                    .border(1.dp, KestrelTheme.colors.borderSubtle, RoundedCornerShape(16.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Activity Heatmap", color = KestrelTheme.colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("Last 91 days", color = KestrelTheme.colors.textMuted, fontSize = 10.5.sp)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    for (col in 0 until 13) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            for (row in 0 until 7) {
+                                val cellIndex = col * 7 + row
+                                val level = stats.heatmapLevels.getOrElse(cellIndex) { 0 }
+                                val cellColor = when (level) {
+                                    0 -> KestrelTheme.colors.surface
+                                    1 -> accent.copy(alpha = 0.28f)
+                                    2 -> accent.copy(alpha = 0.52f)
+                                    3 -> accent.copy(alpha = 0.76f)
+                                    else -> accent
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(1f)
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(cellColor)
+                                        .border(
+                                            width = 0.5.dp,
+                                            color = if (level == 0) KestrelTheme.colors.borderSubtle else Color.Transparent,
+                                            shape = RoundedCornerShape(3.dp)
+                                        )
+                                )
+                            }
+                        }
+                    }
+                }
+                Text(
+                    text = "Time is counted while a video plays or a chapter is open.",
+                    color = KestrelTheme.colors.textMuted,
+                    fontSize = 10.sp
+                )
+            }
+
+            // Library Counts Row
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ProfileStatBox("Watching", watchingCount.toString(), accent, Modifier.weight(1f))
                 ProfileStatBox("Completed", completedCount.toString(), Color(0xFF34D399), Modifier.weight(1f))

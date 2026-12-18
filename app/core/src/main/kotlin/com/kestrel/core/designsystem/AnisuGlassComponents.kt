@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -44,6 +45,7 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -554,7 +556,8 @@ fun AnisuFloatingGlassNavBar(
     blurSettings: FrostedBlurSettings,
     colorSwatch: AnisuColorSwatch,
     hidden: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compactMode: Boolean = false
 ) {
     val haptic = LocalHapticFeedback.current
     val shouldHide = hidden && navSettings.hideOnScrollDown
@@ -648,10 +651,11 @@ fun AnisuFloatingGlassNavBar(
         label = "aura_nav_bottom_margin"
     )
 
+    val horizontalInset = if (compactMode) 28.dp else 14.dp
     Box(
         modifier = modifier
             .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = bottomMarginDp)
+            .padding(horizontal = horizontalInset, vertical = bottomMarginDp)
             .graphicsLayer {
                 translationY = translateY.toPx()
                 alpha = barAlpha
@@ -663,7 +667,13 @@ fun AnisuFloatingGlassNavBar(
         // expand smoothly above & below the bar edges during slide/drag just like iOS/Hikari glass!
         Box(
             modifier = Modifier
-                .fillMaxWidth()
+                .then(
+                    if (compactMode) {
+                        Modifier.widthIn(max = (284f * barScale).dp).fillMaxWidth()
+                    } else {
+                        Modifier.fillMaxWidth()
+                    }
+                )
                 .height(barHeightDp)
         ) {
             val isHikariStyle = navSettings.hikariIndicatorStyle
@@ -959,7 +969,7 @@ fun AnisuFrostedTopBar(
 ) {
     val colors = KestrelTheme.colors
     val isLight = colors.isLightTheme
-    val opacity = (blurSettings.menuSheetOpacityPercent.coerceIn(78, 98) / 100f)
+    val opacity = if (isLight) 0.99f else (blurSettings.menuSheetOpacityPercent.coerceIn(78, 98) / 100f)
     val baseColor = if (isLight) colors.canvas else Color(0xFF0A0C10)
     val inkColor = if (isLight) colors.textPrimary else Color.White
     Box(
@@ -967,18 +977,27 @@ fun AnisuFrostedTopBar(
             .fillMaxWidth()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(
-                        baseColor.copy(alpha = opacity),
-                        baseColor.copy(alpha = (opacity * 0.94f).coerceAtLeast(0.86f)),
-                        baseColor.copy(alpha = (opacity * 0.80f).coerceAtLeast(0.72f))
-                    )
+                    colors = if (isLight) {
+                        listOf(
+                            baseColor,
+                            baseColor.copy(alpha = 0.98f),
+                            baseColor.copy(alpha = 0.96f)
+                        )
+                    } else {
+                        listOf(
+                            baseColor.copy(alpha = opacity),
+                            baseColor.copy(alpha = (opacity * 0.94f).coerceAtLeast(0.86f)),
+                            baseColor.copy(alpha = (opacity * 0.80f).coerceAtLeast(0.72f))
+                        )
+                    }
                 )
             )
-            .statusBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -1008,6 +1027,13 @@ fun AnisuFrostedTopBar(
             if (trailing != null) {
                 trailing()
             }
+        }
+        if (isLight) {
+            HorizontalDivider(
+                color = colors.borderSubtle,
+                thickness = 0.75.dp,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
         }
     }
 }

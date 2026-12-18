@@ -4,7 +4,6 @@ package com.kestrel.core.designsystem
 import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -12,51 +11,40 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,11 +56,6 @@ import com.kestrel.core.preferences.KestrelAtelierStore
 import kotlinx.coroutines.delay
 
 private val CinematicStageDark = Color(0xFF060912)
-private val CinematicCardDark = Color(0xFF0B101D)
-private val CinematicCardBorderDark = Color(0xFF1A2438)
-private val CinematicBlockDark = Color(0xFF333F52)
-private val CinematicGreenPrimary = Color(0xFF22C55E)
-private val CinematicGreenSecondary = Color(0xFF34D399)
 
 val DefaultCinematicStages = listOf(
     "Preparing workspace...",
@@ -97,9 +80,105 @@ fun rememberKestrelReduceMotion(): Boolean {
     return atelier.canvasDock.disableAnimations || systemZero
 }
 
+@Composable
+private fun rememberMovingLineAccent(accentColor: Color? = null): Color {
+    val colors = KestrelTheme.colors
+    val candidate = accentColor ?: colors.accent
+    return remember(candidate, colors.isLightTheme) {
+        if (colors.isLightTheme && candidate.luminance() > 0.84f) {
+            Color(0xFF0F172A)
+        } else if (!colors.isLightTheme && candidate.luminance() < 0.14f) {
+            Color(0xFF93C5FD)
+        } else {
+            candidate
+        }
+    }
+}
+
 /**
- * Smooth circular green-accented spinner that halts cleanly when [active] is false
- * or reduced-motion is enabled.
+ * Sleek horizontal moving-line loading bar with a gliding luminous segment along a subtle track.
+ * Respects reduced-motion settings cleanly.
+ */
+@Composable
+fun KestrelMovingLineIndicator(
+    modifier: Modifier = Modifier,
+    active: Boolean = true,
+    height: Dp = 3.5.dp,
+    accentColor: Color? = null
+) {
+    val reduceMotion = rememberKestrelReduceMotion()
+    val colors = KestrelTheme.colors
+    val isLight = colors.isLightTheme
+    val resolvedAccent = rememberMovingLineAccent(accentColor)
+    val trackColor = if (isLight) {
+        Color(0xFF0F172A).copy(alpha = 0.10f)
+    } else {
+        Color.White.copy(alpha = 0.12f)
+    }
+
+    val progressState: State<Float> = if (active && !reduceMotion) {
+        val transition = rememberInfiniteTransition(label = "kestrel_moving_line")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1080, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "moving_line_progress"
+        )
+    } else {
+        remember { mutableFloatStateOf(0.32f) }
+    }
+
+    Canvas(
+        modifier = modifier
+            .height(height)
+            .clip(CircleShape)
+    ) {
+        val radius = size.height / 2f
+        val corner = CornerRadius(radius, radius)
+        drawRoundRect(
+            color = trackColor,
+            cornerRadius = corner
+        )
+
+        if (!active && !reduceMotion) return@Canvas
+
+        val p = progressState.value
+        val segWidth = if (reduceMotion) {
+            size.width * 0.42f
+        } else {
+            val bell = kotlin.math.sin(p * Math.PI).toFloat().coerceIn(0f, 1f)
+            size.width * (0.24f + 0.24f * bell)
+        }
+        val travelSpan = size.width + segWidth
+        val startX = if (reduceMotion) (size.width - segWidth) * 0.5f else -segWidth + travelSpan * p
+        val clampedLeft = startX.coerceIn(0f, size.width)
+        val clampedRight = (startX + segWidth).coerceIn(0f, size.width)
+        val drawWidth = (clampedRight - clampedLeft).coerceAtLeast(0f)
+        if (drawWidth > 0.5f) {
+            drawRoundRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(
+                        resolvedAccent.copy(alpha = 0.45f),
+                        resolvedAccent,
+                        resolvedAccent.copy(alpha = 0.85f)
+                    ),
+                    startX = clampedLeft,
+                    endX = clampedRight
+                ),
+                topLeft = Offset(clampedLeft, 0f),
+                size = Size(drawWidth, size.height),
+                cornerRadius = corner
+            )
+        }
+    }
+}
+
+/**
+ * Compact moving-line indicator kept under the existing helper name so all inline callers
+ * render the sleek moving linear bar instead of a circular green spinner.
  */
 @Composable
 fun CinematicGreenSpinner(
@@ -108,53 +187,17 @@ fun CinematicGreenSpinner(
     strokeWidth: Dp = 2.6.dp,
     active: Boolean = true
 ) {
-    val reduceMotion = rememberKestrelReduceMotion()
-    val isLight = KestrelTheme.colors.isLightTheme
-    val trackColor = if (isLight) Color(0xFF16A34A).copy(alpha = 0.16f) else Color.White.copy(alpha = 0.08f)
-    val arcStart = if (isLight) Color(0xFF16A34A) else CinematicGreenPrimary
-    val arcEnd = if (isLight) Color(0xFF10B981) else CinematicGreenSecondary
-
-    val angleState: State<Float> = if (active && !reduceMotion) {
-        val transition = rememberInfiniteTransition(label = "cinematic_green_spinner")
-        transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 980, easing = LinearEasing)
-            ),
-            label = "spinner_rotation"
-        )
-    } else {
-        remember { mutableStateOf(42f) }
-    }
-
-    Canvas(modifier = modifier.size(size)) {
-        val strokePx = strokeWidth.toPx()
-        drawCircle(
-            color = trackColor,
-            style = Stroke(width = strokePx)
-        )
-        rotate(degrees = angleState.value) {
-            drawArc(
-                brush = Brush.sweepGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        arcStart.copy(alpha = 0.35f),
-                        arcStart,
-                        arcEnd
-                    )
-                ),
-                startAngle = 0f,
-                sweepAngle = 250f,
-                useCenter = false,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round)
-            )
-        }
-    }
+    val barWidth = (size * 2.25f).coerceIn(36.dp, 88.dp)
+    val barHeight = (strokeWidth * 1.35f).coerceIn(3.dp, 4.5.dp)
+    KestrelMovingLineIndicator(
+        modifier = modifier.width(barWidth),
+        active = active,
+        height = barHeight
+    )
 }
 
 /**
- * Animated stage anticipation headline & subtitle with smooth vertical glide & fade transitions.
+ * Animated stage anticipation headline with smooth vertical glide & fade transitions.
  */
 @Composable
 fun CinematicAnticipationText(
@@ -177,11 +220,12 @@ fun CinematicAnticipationText(
     }
 
     val currentText = safeStages[stageIndex.coerceIn(0, safeStages.lastIndex)]
+    val labelColor = if (colors.isLightTheme) colors.textSecondary else Color(0xFFD1DAE8)
     if (reduceMotion) {
         Text(
             text = currentText,
-            color = if (colors.isLightTheme) colors.textSecondary else Color(0xFFD1DAE8),
-            fontSize = 13.5.sp,
+            color = labelColor,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -192,18 +236,18 @@ fun CinematicAnticipationText(
         AnimatedContent(
             targetState = currentText,
             transitionSpec = {
-                (fadeIn(tween(340, easing = FastOutSlowInEasing)) +
-                    slideInVertically(tween(340, easing = FastOutSlowInEasing)) { it / 3 }) togetherWith
-                    (fadeOut(tween(240, easing = FastOutSlowInEasing)) +
-                        slideOutVertically(tween(240, easing = FastOutSlowInEasing)) { -it / 3 })
+                (fadeIn(tween(300, easing = FastOutSlowInEasing)) +
+                    slideInVertically(tween(300, easing = FastOutSlowInEasing)) { it / 3 }) togetherWith
+                    (fadeOut(tween(220, easing = FastOutSlowInEasing)) +
+                        slideOutVertically(tween(220, easing = FastOutSlowInEasing)) { -it / 3 })
             },
             label = "cinematic_anticipation_text",
             modifier = modifier
         ) { stage ->
             Text(
                 text = stage,
-                color = if (colors.isLightTheme) colors.textSecondary else Color(0xFFD1DAE8),
-                fontSize = 13.5.sp,
+                color = labelColor,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -214,8 +258,7 @@ fun CinematicAnticipationText(
 }
 
 /**
- * Lightweight 3D perspective card container using GPU [graphicsLayer] tilt & float transforms.
- * Automatically rests flat and stops frame updates when [active] is false or reduced motion is on.
+ * Pass-through layout container (replaces legacy 3D perspective tilt overhead).
  */
 @Composable
 fun Cinematic3DPerspectiveCard(
@@ -223,204 +266,39 @@ fun Cinematic3DPerspectiveCard(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val reduceMotion = rememberKestrelReduceMotion()
-    val density = LocalDensity.current.density
-
-    val phaseState: State<Float> = if (active && !reduceMotion) {
-        val transition = rememberInfiniteTransition(label = "cinematic_3d_perspective")
-        transition.animateFloat(
-            initialValue = -1f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 3600, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "tilt_phase"
-        )
-    } else {
-        remember { mutableStateOf(0f) }
-    }
-
-    val floatState: State<Float> = if (active && !reduceMotion) {
-        val transition = rememberInfiniteTransition(label = "cinematic_3d_float")
-        transition.animateFloat(
-            initialValue = -4f,
-            targetValue = 4f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "float_offset"
-        )
-    } else {
-        remember { mutableStateOf(0f) }
-    }
-
-    Box(
-        modifier = modifier.graphicsLayer {
-            cameraDistance = 12f * density
-            if (active && !reduceMotion) {
-                val p = phaseState.value
-                rotationY = p * 5.2f
-                rotationX = 3.2f - kotlin.math.abs(p) * 2.4f
-                translationY = floatState.value * density
-            } else {
-                rotationY = 0f
-                rotationX = 0f
-                translationY = 0f
-            }
-        }
-    ) {
+    Box(modifier = modifier) {
         content()
     }
 }
 
-@Composable
-private fun rememberCinematicShimmerPhase(active: Boolean, reduceMotion: Boolean): State<Float> {
-    return if (active && !reduceMotion) {
-        val transition = rememberInfiniteTransition(label = "cinematic_card_shimmer")
-        transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1400, easing = LinearEasing)
-            ),
-            label = "cinematic_shimmer_phase"
-        )
-    } else {
-        remember { mutableStateOf(0.5f) }
-    }
-}
-
-@Composable
-private fun CinematicSkeletonBlock(
-    phase: State<Float>,
-    reduceMotion: Boolean,
-    baseColor: Color,
-    highlightColor: Color,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier.drawWithCache {
-            val w = size.width
-            val band = (w * 0.72f).coerceAtLeast(1f)
-            val brush = Brush.linearGradient(
-                colors = listOf(Color.Transparent, highlightColor, Color.Transparent),
-                start = Offset.Zero,
-                end = Offset(band, size.height * 0.35f)
-            )
-            val bandSize = Size(band, size.height)
-            onDrawBehind {
-                drawRect(baseColor)
-                if (!reduceMotion) {
-                    val x = -band + (w + band) * phase.value
-                    translate(left = x) {
-                        drawRect(brush = brush, size = bandSize)
-                    }
-                }
-            }
-        }
-    )
-}
-
 /**
- * Dual-card dark rounded skeleton matching the reference composition:
- * - Paired dark slate cards with subtle rounded frame & clean border
- * - Rounded top artwork block
- * - Circular avatar dot + two staggered shimmer bars at the base
+ * Clean minimal moving-line loader replacing the legacy dual-card 3D skeleton boxes.
  */
 @Composable
 fun CinematicCardPairSkeleton(
     active: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val reduceMotion = rememberKestrelReduceMotion()
-    val colors = KestrelTheme.colors
-    val isLight = colors.isLightTheme
-    val cardBg = if (isLight) colors.surfaceLow else CinematicCardDark
-    val cardBorder = if (isLight) colors.borderSubtle else CinematicCardBorderDark
-    val blockColor = if (isLight) colors.surfaceHigh else CinematicBlockDark
-    val shimmerHighlight = if (isLight) {
-        Color(0xFF16A34A).copy(alpha = 0.08f)
-    } else {
-        Color.White.copy(alpha = 0.09f)
-    }
-    val phase = rememberCinematicShimmerPhase(active = active, reduceMotion = reduceMotion)
-
-    Row(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(horizontal = 24.dp, vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        repeat(2) { cardIdx ->
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(cardBg)
-                    .border(1.dp, cardBorder, RoundedCornerShape(16.dp))
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                CinematicSkeletonBlock(
-                    phase = phase,
-                    reduceMotion = reduceMotion,
-                    baseColor = blockColor,
-                    highlightColor = shimmerHighlight,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1.42f)
-                        .clip(RoundedCornerShape(10.dp))
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    CinematicSkeletonBlock(
-                        phase = phase,
-                        reduceMotion = reduceMotion,
-                        baseColor = blockColor,
-                        highlightColor = shimmerHighlight,
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                    )
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        CinematicSkeletonBlock(
-                            phase = phase,
-                            reduceMotion = reduceMotion,
-                            baseColor = blockColor,
-                            highlightColor = shimmerHighlight,
-                            modifier = Modifier
-                                .fillMaxWidth(if (cardIdx == 0) 0.92f else 0.85f)
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                        )
-                        CinematicSkeletonBlock(
-                            phase = phase,
-                            reduceMotion = reduceMotion,
-                            baseColor = blockColor,
-                            highlightColor = shimmerHighlight,
-                            modifier = Modifier
-                                .fillMaxWidth(if (cardIdx == 0) 0.60f else 0.54f)
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                        )
-                    }
-                }
-            }
-        }
+        KestrelMovingLineIndicator(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 280.dp),
+            active = active,
+            height = 3.5.dp
+        )
     }
 }
 
 /**
- * Full Cinematic 3D Anticipation Loading Stage combining paired dark skeleton cards inside a
- * subtle 3D perspective stage, green circular indicator, and animated loading stage text.
+ * Full-screen/inline moving-line loading stage pairing a centered sleek moving linear track
+ * with the live loading stage caption underneath.
  */
 @Composable
 fun CinematicLoadingOverlay(
@@ -442,36 +320,25 @@ fun CinematicLoadingOverlay(
         modifier = modifier
             .fillMaxSize()
             .background(stageBg)
-            .padding(horizontal = 16.dp, vertical = 24.dp),
+            .padding(horizontal = 24.dp, vertical = 24.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 320.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Cinematic3DPerspectiveCard(
+            KestrelMovingLineIndicator(
+                modifier = Modifier.fillMaxWidth(0.78f),
                 active = active,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                CinematicCardPairSkeleton(active = active)
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                CinematicGreenSpinner(
-                    size = 20.dp,
-                    strokeWidth = 2.2.dp,
-                    active = active
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                CinematicAnticipationText(
-                    stages = stages,
-                    active = active
-                )
-            }
+                height = 3.5.dp
+            )
+            CinematicAnticipationText(
+                stages = stages,
+                active = active
+            )
         }
     }
 }
@@ -504,11 +371,10 @@ fun CinematicContentReveal(
         targetState = isLoading,
         transitionSpec = {
             if (targetState) {
-                fadeIn(tween(220)) togetherWith fadeOut(tween(180))
+                fadeIn(tween(180)) togetherWith fadeOut(tween(150))
             } else {
-                (fadeIn(tween(340, easing = FastOutSlowInEasing)) +
-                    scaleIn(initialScale = 0.985f, animationSpec = tween(340, easing = FastOutSlowInEasing))) togetherWith
-                    fadeOut(tween(240, easing = FastOutSlowInEasing))
+                fadeIn(tween(260, easing = FastOutSlowInEasing)) togetherWith
+                    fadeOut(tween(200, easing = FastOutSlowInEasing))
             }
         },
         label = "cinematic_content_reveal",

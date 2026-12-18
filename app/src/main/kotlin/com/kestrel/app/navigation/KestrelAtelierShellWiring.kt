@@ -23,6 +23,8 @@ import com.kestrel.core.preferences.KestrelSystemDeckStore
 import com.kestrel.domain.model.AnisuUiRedesignSettings
 import com.kestrel.domain.model.CatalogRow
 import com.kestrel.feature.settings.atelier.KestrelAtelierHubScreen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Optional standalone shell host connecting Kizaku Craft & Engine backdrop, dynamic dock
@@ -52,8 +54,10 @@ fun KestrelAtelierShellHost(
 ) {
     val context = LocalContext.current
     LaunchedEffect(context) {
-        KestrelAtelierStore.initialize(context)
-        KestrelSystemDeckStore.initialize(context)
+        withContext(Dispatchers.IO) {
+            KestrelAtelierStore.initialize(context)
+            KestrelSystemDeckStore.initialize(context)
+        }
     }
 
     AtelierImmersiveModeEffect()

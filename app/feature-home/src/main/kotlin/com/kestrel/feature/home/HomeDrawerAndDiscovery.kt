@@ -2,10 +2,8 @@
 package com.kestrel.feature.home
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,52 +15,36 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.HelpOutline
-import androidx.compose.material.icons.rounded.AccountCircle
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.BookmarkAdded
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.DashboardCustomize
-import androidx.compose.material.icons.rounded.DownloadForOffline
-import androidx.compose.material.icons.rounded.Extension
-import androidx.compose.material.icons.rounded.Forum
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.LiveTv
-import androidx.compose.material.icons.rounded.MovieCreation
-import androidx.compose.material.icons.rounded.PlayCircleOutline
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Sensors
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.DownloadForOffline
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.PersonOutline
+import androidx.compose.material.icons.outlined.PlayCircleOutline
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kestrel.core.designsystem.AnisuFrostedCard
-import com.kestrel.core.designsystem.KestrelThemeIconTile
+import com.kestrel.core.designsystem.KestrelTheme
 import com.kestrel.core.designsystem.rememberAuraResolvedStyle
 import com.kestrel.domain.model.HomeDiscoverType
 
@@ -88,29 +70,29 @@ enum class DrawerLibraryDestination {
 }
 
 /**
- * Full-featured Kizaku Navigation Drawer inspired by the reference layout:
- * - Library shortcuts (Continue watching, Watchlist, History, Downloads)
- * - Discover types (All Providers, Movies, TV shows, Anime, For you) that filter Home immediately
- * - 3-column [][][] Genres discovery grid powered by Stremio TMDB + Anime Kitsu + Personal TMDB API key
- * - Media destinations (Music, IPTV, Extensions)
- * - General (Profile, Settings) & Help (Help, Official site, Discord)
+ * Clean single-page navigation drawer matching the minimalist full-height reference layout:
+ * - Library (Continue watching, Watchlist, History, Downloads)
+ * - Discover (Movies, TV shows, Anime, For you)
+ * - General (Profile, Settings)
+ * - Help (Help, Official site, Discord)
+ * - Centered version footer anchored at the bottom without scrolling
  */
 @Composable
 fun KestrelHomeDrawerContent(
-    tmdbConnected: Boolean,
+    tmdbConnected: Boolean = false,
     selectedCategory: DiscoverCategory?,
-    selectedGenre: String?,
-    availableGenres: List<String>,
-    searchQuery: String,
+    selectedGenre: String? = null,
+    availableGenres: List<String> = emptyList(),
+    searchQuery: String = "",
     appVersionName: String = "",
-    onSearchQueryChange: (String) -> Unit,
+    onSearchQueryChange: (String) -> Unit = {},
     onSelectCategory: (DiscoverCategory?) -> Unit,
-    onSelectGenre: (String?) -> Unit,
+    onSelectGenre: (String?) -> Unit = {},
     onOpenLibraryDestination: (DrawerLibraryDestination) -> Unit = { _ -> },
-    onOpenMusic: () -> Unit,
-    onOpenIptv: () -> Unit,
+    onOpenMusic: () -> Unit = {},
+    onOpenIptv: () -> Unit = {},
     onOpenExtensions: () -> Unit = {},
-    onOpenConnectApi: () -> Unit,
+    onOpenConnectApi: () -> Unit = {},
     onOpenLibrary: () -> Unit = {},
     onOpenProfile: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -120,407 +102,199 @@ fun KestrelHomeDrawerContent(
     modifier: Modifier = Modifier,
     onSubmitSearch: () -> Unit = {}
 ) {
+    val colors = KestrelTheme.colors
     val style = rememberAuraResolvedStyle()
     val accent = style.accent
     val onAccent = style.onAccent
-    val genreRows = availableGenres.chunked(3)
+    val drawerBg = if (colors.isLightTheme) colors.canvas else Color(0xFF0A0D13)
+    val sectionColor = if (colors.isLightTheme) colors.textSecondary else Color(0xFF8B95A7)
+    val itemInk = if (colors.isLightTheme) colors.textPrimary else Color(0xFFE5EAF3)
+    val iconInk = if (colors.isLightTheme) colors.textSecondary else Color(0xFFB4BECE)
+    val dividerColor = if (colors.isLightTheme) colors.borderSubtle else Color.White.copy(alpha = 0.08f)
 
     Column(
         modifier = modifier
             .fillMaxHeight()
-            .width(316.dp)
-            .background(Color(0xF6111319))
+            .width(272.dp)
+            .background(drawerBg)
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        // Brand Row + TMDB Status Pill
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Brush.linearGradient(listOf(accent, accent.copy(alpha = 0.55f)))),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
-                        contentDescription = null,
-                        tint = onAccent,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-                Text(
-                    text = "Kizaku",
-                    fontSize = 21.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Color.White
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(
-                        if (tmdbConnected) Color(0xFF10B981).copy(alpha = 0.18f)
-                        else accent.copy(alpha = 0.14f)
-                    )
-                    .border(
-                        1.dp,
-                        if (tmdbConnected) Color(0xFF10B981).copy(alpha = 0.45f)
-                        else accent.copy(alpha = 0.40f),
-                        CircleShape
-                    )
-                    .clickable { onOpenConnectApi() }
-                    .padding(horizontal = 9.dp, vertical = 4.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = if (tmdbConnected) Icons.Rounded.CheckCircle else Icons.Rounded.Key,
-                        contentDescription = null,
-                        tint = if (tmdbConnected) Color(0xFF34D399) else accent,
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Text(
-                        text = if (tmdbConnected) "TMDB Key" else "Add TMDB",
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (tmdbConnected) Color(0xFF6EE7B7) else accent
-                    )
-                }
-            }
-        }
+        DrawerSectionTitle("Library", sectionColor)
+        DrawerNavItem(
+            icon = Icons.Outlined.PlayCircleOutline,
+            label = "Continue watching",
+            selected = false,
+            accent = accent,
+            onAccent = onAccent,
+            itemInk = itemInk,
+            iconInk = iconInk
+        ) { onOpenLibraryDestination(DrawerLibraryDestination.CONTINUE_WATCHING) }
+        DrawerNavItem(
+            icon = Icons.Outlined.StarOutline,
+            label = "Watchlist",
+            selected = false,
+            accent = accent,
+            onAccent = onAccent,
+            itemInk = itemInk,
+            iconInk = iconInk
+        ) { onOpenLibraryDestination(DrawerLibraryDestination.WATCHLIST) }
+        DrawerNavItem(
+            icon = Icons.Outlined.History,
+            label = "History",
+            selected = false,
+            accent = accent,
+            onAccent = onAccent,
+            itemInk = itemInk,
+            iconInk = iconInk
+        ) { onOpenLibraryDestination(DrawerLibraryDestination.HISTORY) }
+        DrawerNavItem(
+            icon = Icons.Outlined.DownloadForOffline,
+            label = "Downloads",
+            selected = false,
+            accent = accent,
+            onAccent = onAccent,
+            itemInk = itemInk,
+            iconInk = iconInk
+        ) { onOpenLibraryDestination(DrawerLibraryDestination.DOWNLOADS) }
 
-        // Quick Search Bar inside Drawer
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = onSearchQueryChange,
-            leadingIcon = { Icon(Icons.Rounded.Search, null, tint = accent) },
-            placeholder = { Text("Search movies, shows, anime...", fontSize = 13.sp) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { onSubmitSearch() }),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White,
-                focusedBorderColor = accent,
-                unfocusedBorderColor = Color.White.copy(alpha = 0.20f),
-                focusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
-                unfocusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
-                cursorColor = accent
-            ),
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth()
+        HorizontalDivider(
+            color = dividerColor,
+            modifier = Modifier.padding(vertical = 8.dp)
         )
 
-        if (!tmdbConnected) {
-            AnisuFrostedCard(
-                blurSettings = style.blurSettings,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onOpenConnectApi() }
-            ) {
-                Column(modifier = Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Connect Personal TMDB API Key", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = accent)
-                    Text(
-                        "Tap to add your TMDB key in Integrations for personal catalogs alongside Stremio TMDB & Anime Kitsu.",
-                        fontSize = 11.5.sp,
-                        color = style.textSecondary,
-                        lineHeight = 15.sp
-                    )
-                }
-            }
-        }
-
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+        DrawerSectionTitle("Discover", sectionColor)
+        DrawerNavItem(
+            icon = Icons.Outlined.Movie,
+            label = "Movies",
+            selected = selectedCategory == DiscoverCategory.MOVIES,
+            accent = accent,
+            onAccent = onAccent,
+            itemInk = itemInk,
+            iconInk = iconInk
         ) {
-            // 1. LIBRARY
-            item {
-                DrawerSectionTitle("Library", style.textSecondary)
-            }
-            item {
-                DrawerNavItem(
-                    icon = Icons.Rounded.PlayCircleOutline,
-                    label = "Continue watching",
-                    selected = false,
-                    accent = accent,
-                    onAccent = onAccent
-                ) { onOpenLibraryDestination(DrawerLibraryDestination.CONTINUE_WATCHING) }
-            }
-            item {
-                DrawerNavItem(
-                    icon = Icons.Rounded.BookmarkAdded,
-                    label = "Watchlist",
-                    selected = false,
-                    accent = accent,
-                    onAccent = onAccent
-                ) { onOpenLibraryDestination(DrawerLibraryDestination.WATCHLIST) }
-            }
-            item {
-                DrawerNavItem(
-                    icon = Icons.Rounded.History,
-                    label = "History",
-                    selected = false,
-                    accent = accent,
-                    onAccent = onAccent
-                ) { onOpenLibraryDestination(DrawerLibraryDestination.HISTORY) }
-            }
-            item {
-                DrawerNavItem(
-                    icon = Icons.Rounded.DownloadForOffline,
-                    label = "Downloads",
-                    selected = false,
-                    accent = accent,
-                    onAccent = onAccent
-                ) { onOpenLibraryDestination(DrawerLibraryDestination.DOWNLOADS) }
-            }
-
-            item {
-                HorizontalDivider(
-                    color = Color.White.copy(alpha = 0.08f),
-                    modifier = Modifier.padding(vertical = 6.dp)
-                )
-            }
-
-            // 2. DISCOVER
-            item {
-                DrawerSectionTitle("Discover", style.textSecondary)
-            }
-            item {
-                DrawerNavItem(
-                    icon = Icons.Rounded.DashboardCustomize,
-                    label = "All Providers",
-                    selected = selectedCategory == null && selectedGenre == null,
-                    accent = accent,
-                    onAccent = onAccent
-                ) { onSelectCategory(null) }
-            }
-            item {
-                DrawerNavItem(
-                    icon = Icons.Rounded.MovieCreation,
-                    label = "Movies",
-                    selected = selectedCategory == DiscoverCategory.MOVIES,
-                    accent = accent,
-                    onAccent = onAccent
-                ) { onSelectCategory(DiscoverCategory.MOVIES) }
-            }
-            item {
-                DrawerNavItem(
-                    icon = Icons.Rounded.LiveTv,
-                    label = "TV shows",
-                    selected = selectedCategory == DiscoverCategory.TV_SHOWS,
-                    accent = accent,
-                    onAccent = onAccent
-                ) { onSelectCategory(DiscoverCategory.TV_SHOWS) }
-            }
-            item {
-                DrawerNavItem(
-                    icon = Icons.Rounded.AutoAwesome,
-                    label = "Anime",
-                    selected = selectedCategory == DiscoverCategory.ANIME,
-                    accent = accent,
-                    onAccent = onAccent
-                ) { onSelectCategory(DiscoverCategory.ANIME) }
-            }
-            item {
-                DrawerNavItem(
-                    icon = Icons.Rounded.Bolt,
-                    label = "For you",
-                    selected = selectedCategory == DiscoverCategory.FOR_YOU,
-                    accent = accent,
-                    onAccent = onAccent
-                ) { onSelectCategory(DiscoverCategory.FOR_YOU) }
-            }
-
-            // 3-COLUMN [][][] GENRES GRID
-            item {
-                Spacer(modifier = Modifier.height(4.dp))
-                DrawerSectionTitle("Genres", style.textSecondary)
-            }
-            items(genreRows.size, key = { idx -> "drawer_genre_row_$idx" }) { rowIdx ->
-                val trio = genreRows[rowIdx]
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    trio.forEach { genre ->
-                        val active = if (genre.equals("All", ignoreCase = true)) {
-                            selectedGenre == null
-                        } else {
-                            selectedGenre.equals(genre, ignoreCase = true)
-                        }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (active) accent else Color.White.copy(alpha = 0.08f)
-                                )
-                                .border(
-                                    1.dp,
-                                    if (active) accent else Color.White.copy(alpha = 0.12f),
-                                    RoundedCornerShape(10.dp)
-                                )
-                                .clickable {
-                                    onSelectGenre(
-                                        if (genre.equals("All", ignoreCase = true) || active) null else genre
-                                    )
-                                }
-                                .padding(horizontal = 6.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = genre,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (active) onAccent else Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-                    repeat((3 - trio.size).coerceAtLeast(0)) {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                }
-            }
-
-            item {
-                HorizontalDivider(
-                    color = Color.White.copy(alpha = 0.08f),
-                    modifier = Modifier.padding(vertical = 6.dp)
-                )
-            }
-
-            // 3. MEDIA & EXTENSIONS
-            item { DrawerSectionTitle("Media & Addons", style.textSecondary) }
-            item {
-                DrawerNavItem(
-                    icon = Icons.Rounded.LibraryMusic,
-                    label = "Music",
-                    selected = false,
-                    accent = accent,
-                    onAccent = onAccent,
-                    onClick = onOpenMusic
-                )
-            }
-            item {
-                DrawerNavItem(
-                    icon = Icons.Rounded.Sensors,
-                    label = "IPTV",
-                    selected = false,
-                    accent = accent,
-                    onAccent = onAccent,
-                    onClick = onOpenIptv
-                )
-            }
-            item {
-                DrawerNavItem(
-                    icon = Icons.Rounded.Extension,
-                    label = "Extensions",
-                    selected = false,
-                    accent = accent,
-                    onAccent = onAccent,
-                    onClick = onOpenExtensions
-                )
-            }
-
-            item {
-                HorizontalDivider(
-                    color = Color.White.copy(alpha = 0.08f),
-                    modifier = Modifier.padding(vertical = 6.dp)
-                )
-            }
-
-            // 4. GENERAL
-            item { DrawerSectionTitle("General", style.textSecondary) }
-            item {
-                DrawerNavItem(
-                    icon = Icons.Rounded.AccountCircle,
-                    label = "Profile",
-                    selected = false,
-                    accent = accent,
-                    onAccent = onAccent,
-                    onClick = onOpenProfile
-                )
-            }
-            item {
-                DrawerNavItem(
-                    icon = Icons.Rounded.Tune,
-                    label = "Settings",
-                    selected = false,
-                    accent = accent,
-                    onAccent = onAccent,
-                    onClick = onOpenSettings
-                )
-            }
-
-            item {
-                HorizontalDivider(
-                    color = Color.White.copy(alpha = 0.08f),
-                    modifier = Modifier.padding(vertical = 6.dp)
-                )
-            }
-
-            // 5. HELP
-            item { DrawerSectionTitle("Help", style.textSecondary) }
-            item {
-                DrawerNavItem(
-                    icon = Icons.AutoMirrored.Rounded.HelpOutline,
-                    label = "Help",
-                    selected = false,
-                    accent = accent,
-                    onAccent = onAccent,
-                    onClick = onOpenHelp
-                )
-            }
-            item {
-                DrawerNavItem(
-                    icon = Icons.Rounded.Language,
-                    label = "Official site",
-                    selected = false,
-                    accent = accent,
-                    onAccent = onAccent,
-                    onClick = onOpenOfficialSite
-                )
-            }
-            item {
-                DrawerNavItem(
-                    icon = Icons.Rounded.Forum,
-                    label = "Discord",
-                    selected = false,
-                    accent = accent,
-                    onAccent = onAccent,
-                    onClick = onOpenDiscord
-                )
-            }
-        }
-
-        if (appVersionName.isNotBlank()) {
-            Text(
-                text = "Kizaku $appVersionName",
-                fontSize = 11.5.sp,
-                color = style.textSecondary.copy(alpha = 0.72f),
-                modifier = Modifier.padding(top = 2.dp, start = 4.dp)
+            onSelectCategory(
+                if (selectedCategory == DiscoverCategory.MOVIES) null else DiscoverCategory.MOVIES
             )
         }
+        DrawerNavItem(
+            icon = Icons.Outlined.Tv,
+            label = "TV shows",
+            selected = selectedCategory == DiscoverCategory.TV_SHOWS,
+            accent = accent,
+            onAccent = onAccent,
+            itemInk = itemInk,
+            iconInk = iconInk
+        ) {
+            onSelectCategory(
+                if (selectedCategory == DiscoverCategory.TV_SHOWS) null else DiscoverCategory.TV_SHOWS
+            )
+        }
+        DrawerNavItem(
+            icon = Icons.Outlined.AutoAwesome,
+            label = "Anime",
+            selected = selectedCategory == DiscoverCategory.ANIME,
+            accent = accent,
+            onAccent = onAccent,
+            itemInk = itemInk,
+            iconInk = iconInk
+        ) {
+            onSelectCategory(
+                if (selectedCategory == DiscoverCategory.ANIME) null else DiscoverCategory.ANIME
+            )
+        }
+        DrawerNavItem(
+            icon = Icons.Outlined.Bolt,
+            label = "For you",
+            selected = selectedCategory == DiscoverCategory.FOR_YOU,
+            accent = accent,
+            onAccent = onAccent,
+            itemInk = itemInk,
+            iconInk = iconInk
+        ) {
+            onSelectCategory(
+                if (selectedCategory == DiscoverCategory.FOR_YOU) null else DiscoverCategory.FOR_YOU
+            )
+        }
+
+        HorizontalDivider(
+            color = dividerColor,
+            modifier = Modifier.padding(vertical = 8.dp)
+        )
+
+        DrawerSectionTitle("General", sectionColor)
+        DrawerNavItem(
+            icon = Icons.Outlined.PersonOutline,
+            label = "Profile",
+            selected = false,
+            accent = accent,
+            onAccent = onAccent,
+            itemInk = itemInk,
+            iconInk = iconInk,
+            onClick = onOpenProfile
+        )
+        DrawerNavItem(
+            icon = Icons.Outlined.Settings,
+            label = "Settings",
+            selected = false,
+            accent = accent,
+            onAccent = onAccent,
+            itemInk = itemInk,
+            iconInk = iconInk,
+            onClick = onOpenSettings
+        )
+
+        HorizontalDivider(
+            color = dividerColor,
+            modifier = Modifier.padding(vertical = 8.dp)
+        )
+
+        DrawerSectionTitle("Help", sectionColor)
+        DrawerNavItem(
+            icon = Icons.AutoMirrored.Outlined.HelpOutline,
+            label = "Help",
+            selected = false,
+            accent = accent,
+            onAccent = onAccent,
+            itemInk = itemInk,
+            iconInk = iconInk,
+            onClick = onOpenHelp
+        )
+        DrawerNavItem(
+            icon = Icons.Outlined.Language,
+            label = "Official site",
+            selected = false,
+            accent = accent,
+            onAccent = onAccent,
+            itemInk = itemInk,
+            iconInk = iconInk,
+            onClick = onOpenOfficialSite
+        )
+        DrawerNavItem(
+            icon = Icons.AutoMirrored.Outlined.Chat,
+            label = "Discord",
+            selected = false,
+            accent = accent,
+            onAccent = onAccent,
+            itemInk = itemInk,
+            iconInk = iconInk,
+            onClick = onOpenDiscord
+        )
+
+        Spacer(modifier = Modifier.weight(1f))
+
+        Text(
+            text = if (appVersionName.isNotBlank()) "Kizaku v$appVersionName" else "Kizaku",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = sectionColor,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp, bottom = 4.dp)
+        )
     }
 }
 
@@ -528,10 +302,10 @@ fun KestrelHomeDrawerContent(
 private fun DrawerSectionTitle(title: String, color: Color) {
     Text(
         text = title,
-        fontSize = 11.5.sp,
-        fontWeight = FontWeight.Bold,
-        color = color.copy(alpha = 0.85f),
-        modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        color = color,
+        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
     )
 }
 
@@ -542,29 +316,31 @@ private fun DrawerNavItem(
     selected: Boolean,
     accent: Color,
     onAccent: Color,
+    itemInk: Color,
+    iconInk: Color,
     onClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(if (selected) accent else Color.Transparent)
-            .border(1.dp, if (selected) accent else Color.Transparent, RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        if (selected) {
-            Icon(icon, null, tint = onAccent, modifier = Modifier.size(20.dp))
-        } else {
-            KestrelThemeIconTile(icon = icon, size = 30.dp)
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (selected) onAccent else iconInk,
+            modifier = Modifier.size(20.dp)
+        )
         Text(
             text = label,
-            fontSize = 14.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-            color = if (selected) onAccent else Color.White,
+            fontSize = 14.5.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) onAccent else itemInk,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

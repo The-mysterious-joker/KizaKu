@@ -66,6 +66,7 @@ fun AnisuGlassHomeRoute(
     val updatesOverview by anisuViewModel.updatesOverview.collectAsStateWithLifecycle()
     val isLoadingUpdatesOverview by anisuViewModel.isLoadingUpdatesOverview.collectAsStateWithLifecycle()
     val tmdbConnected by anisuViewModel.tmdbConnected.collectAsStateWithLifecycle()
+    val mangaProgress by anisuViewModel.mangaProgress.collectAsStateWithLifecycle()
 
     val heroItems = remember(homeState.rows) {
         val richRow = homeState.rows.firstOrNull { row ->
@@ -189,7 +190,11 @@ fun AnisuGlassHomeRoute(
         onSelectDiscoverFilter = { type, genre ->
             homeViewModel.selectDiscoverFilter(type = type, genre = genre)
         },
-        onLoadMoreCatalogs = homeViewModel::loadMoreHomeCatalogs
+        onLoadMoreCatalogs = homeViewModel::loadMoreHomeCatalogs,
+        navBarStyle = customize.navBarStyle,
+        navBarGlassGlow = customize.navBarGlassGlow,
+        libraryHistory = libraryState.history,
+        mangaProgress = mangaProgress
     )
 }
 

@@ -440,7 +440,7 @@ fun StyledBottomNavBar(
                                         ) {
                                             Text(
                                                 text = item.label,
-                                                color = Color.White,
+                                                color = activeInk,
                                                 fontSize = labelSize,
                                                 fontWeight = FontWeight.SemiBold,
                                                 maxLines = 1,

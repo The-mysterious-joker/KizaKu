@@ -106,10 +106,8 @@ import androidx.compose.material.icons.rounded.ThumbUp
 import com.kestrel.core.designsystem.AnisuFrostedCard
 import com.kestrel.core.designsystem.AnisuFrostedTopBar
 import com.kestrel.core.designsystem.AtelierBackdropLayer
-import com.kestrel.core.designsystem.Cinematic3DPerspectiveCard
 import com.kestrel.core.designsystem.CinematicAnticipationText
-import com.kestrel.core.designsystem.CinematicCardPairSkeleton
-import com.kestrel.core.designsystem.CinematicGreenSpinner
+import com.kestrel.core.designsystem.KestrelMovingLineIndicator
 import com.kestrel.core.designsystem.KizakuLiveSignalOverlay
 import com.kestrel.core.designsystem.KizakuLiveSignalStore
 import com.kestrel.core.designsystem.KizakuUserBadgesRow
@@ -553,22 +551,20 @@ fun AnisuHomeScreen(
                                         "Almost ready..."
                                     )
                                 }
-                                Cinematic3DPerspectiveCard(
-                                    active = true,
-                                    modifier = Modifier.fillMaxWidth()
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 20.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    CinematicCardPairSkeleton(active = true)
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    CinematicGreenSpinner(
-                                        size = 20.dp,
-                                        strokeWidth = 2.2.dp,
-                                        active = true
+                                    KestrelMovingLineIndicator(
+                                        modifier = Modifier
+                                            .fillMaxWidth(0.76f)
+                                            .widthIn(max = 280.dp),
+                                        active = true,
+                                        height = 3.5.dp
                                     )
-                                    Spacer(Modifier.width(10.dp))
                                     CinematicAnticipationText(
                                         stages = loadingStages,
                                         active = true
@@ -677,10 +673,10 @@ fun AnisuHomeScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             if (isLoadingMore) {
-                                CinematicGreenSpinner(
-                                    size = 24.dp,
-                                    strokeWidth = 2.2.dp,
-                                    active = true
+                                KestrelMovingLineIndicator(
+                                    modifier = Modifier.width(72.dp),
+                                    active = true,
+                                    height = 3.5.dp
                                 )
                             } else {
                                 Box(

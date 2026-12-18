@@ -41,7 +41,7 @@ data class ExtensionsUiState(
     val settingsError: String? = null,
     val bannerMessage: String? = null,
     val bannerIsError: Boolean = false,
-    val extensionRepoDesign: ExtensionRepoDesignStyle = ExtensionRepoDesignStyle.COMPACT_HUB
+    val extensionRepoDesign: ExtensionRepoDesignStyle = ExtensionRepoDesignStyle.CLASSIC
 )
 
 @HiltViewModel

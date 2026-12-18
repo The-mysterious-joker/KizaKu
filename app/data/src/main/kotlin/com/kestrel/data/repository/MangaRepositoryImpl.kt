@@ -96,6 +96,8 @@ class MangaRepositoryImpl @Inject constructor(
 ) : MangaRepository {
 
     private val seedMutex = Mutex()
+    @Volatile
+    private var defaultReposSeededVerified = false
     private val loadMutex = Mutex()
     private val repoScope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private val summaryCache = ConcurrentHashMap<String, MangaSummary>()
@@ -157,54 +159,59 @@ class MangaRepositoryImpl @Inject constructor(
             .flowOn(ioDispatcher)
             .shareIn(repoScope, SharingStarted.WhileSubscribed(5_000L), replay = 1)
 
-    override suspend fun ensureDefaultMangaRepositoriesSeeded() = withContext(ioDispatcher) {
-        seedMutex.withLock {
-            val existingBefore = mangaRepoDao.observeAll().first()
-            existingBefore.forEach { entity ->
-                if (entity.url in DefaultMangaRepositories.DEPRECATED_DEAD_URLS ||
-                    entity.resolvedUrl in DefaultMangaRepositories.DEPRECATED_DEAD_URLS
-                ) {
-                    mangaExtensionDao.deleteByRepo(entity.id)
-                    mangaRepoDao.deleteById(entity.id)
+    override suspend fun ensureDefaultMangaRepositoriesSeeded() {
+        if (defaultReposSeededVerified) return
+        withContext(ioDispatcher) {
+            seedMutex.withLock {
+                if (defaultReposSeededVerified) return@withLock
+                val existingBefore = mangaRepoDao.observeAll().first()
+                existingBefore.forEach { entity ->
+                    if (entity.url in DefaultMangaRepositories.DEPRECATED_DEAD_URLS ||
+                        entity.resolvedUrl in DefaultMangaRepositories.DEPRECATED_DEAD_URLS
+                    ) {
+                        mangaExtensionDao.deleteByRepo(entity.id)
+                        mangaRepoDao.deleteById(entity.id)
+                    }
                 }
-            }
-            val alreadySeeded = appPreferences.getSeededMangaRepoUrls()
-            val pending = DefaultMangaRepositories.ALL.filterNot { it in alreadySeeded }
-            val existingRepos = mangaRepoDao.observeAll().first()
-            val existingUrls = existingRepos
-                .flatMap { listOf(it.url, it.resolvedUrl) }
-                .toSet()
-            if (pending.isNotEmpty()) {
-                val semaphore = Semaphore(3)
-                coroutineScope {
-                    pending.map { repoUrl ->
-                        async {
-                            semaphore.withPermit {
-                                if (repoUrl in existingUrls) {
-                                    appPreferences.markMangaRepoSeeded(repoUrl)
-                                    return@withPermit
-                                }
-                                runCatching {
-                                    addRepositoryInternal(repoUrl)
-                                    appPreferences.markMangaRepoSeeded(repoUrl)
+                val alreadySeeded = appPreferences.getSeededMangaRepoUrls()
+                val pending = DefaultMangaRepositories.ALL.filterNot { it in alreadySeeded }
+                val existingRepos = mangaRepoDao.observeAll().first()
+                val existingUrls = existingRepos
+                    .flatMap { listOf(it.url, it.resolvedUrl) }
+                    .toSet()
+                if (pending.isNotEmpty()) {
+                    val semaphore = Semaphore(3)
+                    coroutineScope {
+                        pending.map { repoUrl ->
+                            async {
+                                semaphore.withPermit {
+                                    if (repoUrl in existingUrls) {
+                                        appPreferences.markMangaRepoSeeded(repoUrl)
+                                        return@withPermit
+                                    }
+                                    runCatching {
+                                        addRepositoryInternal(repoUrl)
+                                        appPreferences.markMangaRepoSeeded(repoUrl)
+                                    }
                                 }
                             }
-                        }
-                    }.awaitAll()
+                        }.awaitAll()
+                    }
                 }
-            }
-            // Auto-upgrade any previously seeded Kotatsu repo that only had the ~12 curated fallback items
-            val kotatsuRepo = existingRepos.firstOrNull {
-                it.url.contains("kotatsu", ignoreCase = true) ||
-                    it.resolvedUrl.contains("kotatsu", ignoreCase = true)
-            }
-            if (kotatsuRepo != null) {
-                val currentCount = mangaExtensionDao.getByRepo(kotatsuRepo.id).size
-                if (currentCount < 50) {
-                    runCatching { addRepositoryInternal(kotatsuRepo.url) }
+                // Auto-upgrade any previously seeded Kotatsu repo that only had the ~12 curated fallback items
+                val kotatsuRepo = existingRepos.firstOrNull {
+                    it.url.contains("kotatsu", ignoreCase = true) ||
+                        it.resolvedUrl.contains("kotatsu", ignoreCase = true)
                 }
+                if (kotatsuRepo != null) {
+                    val currentCount = mangaExtensionDao.getByRepo(kotatsuRepo.id).size
+                    if (currentCount < 50) {
+                        runCatching { addRepositoryInternal(kotatsuRepo.url) }
+                    }
+                }
+                defaultReposSeededVerified = true
+                Unit
             }
-            Unit
         }
     }
 
@@ -213,6 +220,7 @@ class MangaRepositoryImpl @Inject constructor(
     }
 
     override suspend fun restoreDefaultMangaRepositories(): Result<Int> = withContext(ioDispatcher) {
+        defaultReposSeededVerified = false
         runCatching {
             appPreferences.clearSeededMangaRepos()
             val existingUrls = mangaRepoDao.observeAll().first()
@@ -229,6 +237,7 @@ class MangaRepositoryImpl @Inject constructor(
                     appPreferences.markMangaRepoSeeded(url)
                 }
             }
+            defaultReposSeededVerified = true
             added
         }
     }

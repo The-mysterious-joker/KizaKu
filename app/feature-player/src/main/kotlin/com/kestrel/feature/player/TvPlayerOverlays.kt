@@ -97,11 +97,12 @@ fun applyTvSubtitleStyle(
         sv.setApplyEmbeddedFontSizes(false)
         val fgColor = subtitlePrefs?.textColorHex?.toInt() ?: customize.tvSubtitleTextColorHex.toInt()
         val bgColor = if (subtitlePrefs != null) {
+            val baseBg = subtitlePrefs.backgroundColorHex.toInt()
             android.graphics.Color.argb(
                 (subtitlePrefs.backgroundOpacity.coerceIn(0f, 1f) * 255f).toInt(),
-                0,
-                0,
-                0
+                android.graphics.Color.red(baseBg),
+                android.graphics.Color.green(baseBg),
+                android.graphics.Color.blue(baseBg)
             )
         } else {
             customize.tvSubtitleBgColorHex.toInt()

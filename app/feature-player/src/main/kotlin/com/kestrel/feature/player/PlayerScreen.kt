@@ -1453,7 +1453,7 @@ fun PlayerScreen(
                     .align(Alignment.BottomCenter)
                     .padding(horizontal = 24.dp, vertical = if (controlsVisible) 88.dp else 32.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color.Black.copy(alpha = subtitlePrefs.backgroundOpacity.coerceIn(0f, 1f)))
+                    .background(Color(subtitlePrefs.backgroundColorHex).copy(alpha = subtitlePrefs.backgroundOpacity.coerceIn(0f, 1f)))
                     .padding(horizontal = 14.dp, vertical = 6.dp)
             ) {
                 Text(
