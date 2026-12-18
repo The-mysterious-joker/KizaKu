@@ -973,10 +973,7 @@ class SettingsViewModel @Inject constructor(
     fun setPhoneHeaderStyle(style: PhoneHeaderStyle) {
         viewModelScope.launch {
             settingsRepository.updateAppCustomizeSettings {
-                it.copy(
-                    phoneHeaderStyle = style,
-                    highlightedPosterCarousel = style == PhoneHeaderStyle.SPOTLIGHT
-                )
+                it.copy(phoneHeaderStyle = style)
             }
             KestrelAtelierStore.updatePosterShowcase {
                 it.copy(highlightedPosterCarousel = style == PhoneHeaderStyle.SPOTLIGHT)

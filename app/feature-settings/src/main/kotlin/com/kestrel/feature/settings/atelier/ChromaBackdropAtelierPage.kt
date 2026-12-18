@@ -77,6 +77,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.kestrel.core.R
 import com.kestrel.core.designsystem.AnisuFrostedTopBar
+import com.kestrel.core.designsystem.KestrelTheme
 import com.kestrel.core.designsystem.WithoutPlatformOverscroll
 import com.kestrel.core.designsystem.computeOnAccent
 import com.kestrel.core.designsystem.parseHexColorOrNull

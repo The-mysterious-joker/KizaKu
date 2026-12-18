@@ -60,6 +60,7 @@ import com.kestrel.core.designsystem.KestrelTheme
 import com.kestrel.core.designsystem.WithoutPlatformOverscroll
 import com.kestrel.core.designsystem.rememberKestrelFling
 import com.kestrel.core.designsystem.tvFocusable
+import com.kestrel.domain.model.AppThemeMode
 import com.kestrel.domain.model.AppThemePreset
 import com.kestrel.domain.model.TvAppFont
 import com.kestrel.domain.model.TvAppLanguage
