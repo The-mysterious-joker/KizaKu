@@ -63,6 +63,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.kestrel.core.designsystem.kestrelNavClearance
 import com.kestrel.domain.model.AppCustomizeSettings
+import com.kestrel.domain.model.NavBarStyleMode
+import com.kestrel.domain.model.PhoneHeaderStyle
 import com.kestrel.domain.model.UiLayoutMode
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -202,12 +204,10 @@ internal fun AppCustomizePage(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    Color.White.copy(alpha = if (canDecrease) 0.14f else 0.06f)
-                                )
+                                .background(if (canDecrease) inputSurface else cardSurface)
                                 .border(
                                     width = 1.dp,
-                                    color = Color.White.copy(alpha = if (canDecrease) 0.34f else 0.12f),
+                                    color = if (canDecrease) colors.borderStrong else dividerLine,
                                     shape = RoundedCornerShape(14.dp)
                                 )
                                 .clickable(enabled = canDecrease) {
@@ -238,12 +238,10 @@ internal fun AppCustomizePage(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    Color.White.copy(alpha = if (canIncrease) 0.14f else 0.06f)
-                                )
+                                .background(if (canIncrease) inputSurface else cardSurface)
                                 .border(
                                     width = 1.dp,
-                                    color = Color.White.copy(alpha = if (canIncrease) 0.34f else 0.12f),
+                                    color = if (canIncrease) colors.borderStrong else dividerLine,
                                     shape = RoundedCornerShape(14.dp)
                                 )
                                 .clickable(enabled = canIncrease) {
@@ -736,6 +734,129 @@ internal fun AppCustomizePage(
                     subtitle = "Wrap the Android TV movie & anime player controls in a frosted glass bar (turn off for borderless floating controls)",
                     checked = settings.tvPlayerShowGlassBar,
                     onCheckedChange = viewModel::setTvPlayerShowGlassBar
+                )
+                HorizontalDivider(color = dividerLine)
+                CustomizeToggleRow(
+                    title = "Show Poster Titles",
+                    subtitle = "Display media titles across Home, Search & Library poster cards",
+                    checked = settings.showPosterTitles,
+                    onCheckedChange = viewModel::setShowPosterTitles
+                )
+                HorizontalDivider(color = dividerLine)
+                CustomizeToggleRow(
+                    title = "Hikari Highlighted Posters",
+                    subtitle = "Soft monochrome ambient glow around posters without color wash",
+                    checked = settings.hikariPosterGlow,
+                    onCheckedChange = viewModel::setHikariPosterGlow
+                )
+            }
+        }
+
+        item(key = "customize_header_and_nav_bar") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .customizeGlassCard(cardSurface)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Header & Navigation Bar",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = inkPrimary
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PhoneHeaderStyle.entries.forEach { headerStyle ->
+                        val selected = settings.phoneHeaderStyle == headerStyle
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (selected) accentBg else inputSurface)
+                                .border(
+                                    1.dp,
+                                    if (selected) accentColor else dividerLine,
+                                    RoundedCornerShape(14.dp)
+                                )
+                                .clickable { viewModel.setPhoneHeaderStyle(headerStyle) }
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = headerStyle.displayName,
+                                color = inkPrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = headerStyle.subtitle,
+                                color = if (selected) accentColor else inkSecondary,
+                                fontSize = 10.sp,
+                                maxLines = 2
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(color = dividerLine)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Hikari Bottom Nav Style",
+                        color = inkPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp
+                    )
+                    Switch(
+                        checked = settings.navBarStyle == NavBarStyleMode.HIKARI,
+                        onCheckedChange = { enabled ->
+                            viewModel.setNavBarStyle(
+                                if (enabled) NavBarStyleMode.HIKARI else NavBarStyleMode.ADAPTIVE
+                            )
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = colors.onAccent,
+                            checkedTrackColor = colors.accent
+                        )
+                    )
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Bottom Edge Distance", color = inkPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                    Text("${settings.navBottomMarginDp.coerceIn(0, 32)} dp", color = accentColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+                Slider(
+                    value = settings.navBottomMarginDp.coerceIn(0, 32).toFloat(),
+                    onValueChange = { viewModel.setNavBottomMarginDp(it.roundToInt().coerceIn(0, 32)) },
+                    valueRange = 0f..32f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = accentColor,
+                        activeTrackColor = accentColor,
+                        inactiveTrackColor = inputSurface
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                val barScalePct = (settings.navBarScale.coerceIn(0.75f, 1.35f) * 100f).roundToInt()
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Navigation Bar Size", color = inkPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                    Text("$barScalePct%", color = accentColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+                Slider(
+                    value = settings.navBarScale.coerceIn(0.75f, 1.35f),
+                    onValueChange = { viewModel.setNavBarScale(((it * 20f).roundToInt() / 20f).coerceIn(0.75f, 1.35f)) },
+                    valueRange = 0.75f..1.35f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = accentColor,
+                        activeTrackColor = accentColor,
+                        inactiveTrackColor = inputSurface
+                    ),
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         }

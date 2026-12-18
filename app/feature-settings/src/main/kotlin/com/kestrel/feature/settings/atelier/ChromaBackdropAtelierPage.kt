@@ -275,9 +275,9 @@ fun ChromaBackdropAtelierPage(
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
-                                    Icon(Icons.Rounded.Image, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Rounded.Image, null, tint = KestrelTheme.colors.textPrimary, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(5.dp))
-                                    Text("Gallery", color = Color.White, fontSize = 12.sp)
+                                    Text("Gallery", color = KestrelTheme.colors.textPrimary, fontSize = 12.sp)
                                 }
                             }
                             if (chroma.useBundledSkyBackdrop || chroma.customWallpaperUri.isNotBlank()) {
@@ -321,7 +321,7 @@ fun ChromaBackdropAtelierPage(
                 item {
                     AtelierCardGroup {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            Text("Surface Polarity", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Surface Polarity", color = KestrelTheme.colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.height(8.dp))
                             AtelierSegmentedBar(
                                 options = AtelierThemePolarity.entries.map { it to it.displayLabel },
@@ -330,7 +330,7 @@ fun ChromaBackdropAtelierPage(
                                 onSelect = { p -> KestrelAtelierStore.updateChroma { it.copy(themePolarity = p) } }
                             )
                             Spacer(Modifier.height(14.dp))
-                            Text("Accent Source", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Accent Source", color = KestrelTheme.colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.height(8.dp))
                             AtelierSegmentedBar(
                                 options = AtelierPaletteSource.entries.map { it to it.displayLabel },
@@ -357,7 +357,7 @@ fun ChromaBackdropAtelierPage(
                                                 .background(swatch)
                                                 .border(
                                                     width = if (selected) 2.5.dp else 1.dp,
-                                                    color = if (selected) Color.White else Color.White.copy(alpha = 0.25f),
+                                                    color = if (selected) KestrelTheme.colors.textPrimary else KestrelTheme.colors.borderStrong,
                                                     shape = CircleShape
                                                 )
                                                 .clickable {
@@ -381,9 +381,9 @@ fun ChromaBackdropAtelierPage(
                                     modifier = Modifier.fillMaxWidth(),
                                     colors = OutlinedTextFieldDefaults.colors(
                                         focusedBorderColor = accent,
-                                        unfocusedBorderColor = Color.White.copy(alpha = 0.2f),
-                                        focusedTextColor = Color.White,
-                                        unfocusedTextColor = Color.White
+                                        unfocusedBorderColor = KestrelTheme.colors.borderSubtle,
+                                        focusedTextColor = KestrelTheme.colors.textPrimary,
+                                        unfocusedTextColor = KestrelTheme.colors.textPrimary
                                     )
                                 )
                             }
@@ -409,7 +409,7 @@ fun ChromaBackdropAtelierPage(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 AtelierPrefixIcon(Icons.Rounded.ColorLens, accent)
                                 Spacer(Modifier.width(12.dp))
-                                Text("Tonal Harmony", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Tonal Harmony", color = KestrelTheme.colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                             }
                             Spacer(Modifier.height(10.dp))
                             Row(
@@ -423,7 +423,7 @@ fun ChromaBackdropAtelierPage(
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(12.dp))
-                                            .background(if (selected) accent else Color.White.copy(alpha = 0.08f))
+                                            .background(if (selected) accent else KestrelTheme.colors.surfaceHigh)
                                             .clickable {
                                                 KestrelAtelierStore.updateChroma { it.copy(tonalHarmony = harmony) }
                                             }
@@ -431,7 +431,7 @@ fun ChromaBackdropAtelierPage(
                                     ) {
                                         Text(
                                             text = harmony.displayLabel,
-                                            color = if (selected) onAccent else Color.White.copy(alpha = 0.80f),
+                                            color = if (selected) onAccent else KestrelTheme.colors.textPrimary,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold
                                         )
@@ -504,9 +504,9 @@ fun ChromaBackdropAtelierPage(
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
-                                    Icon(Icons.Rounded.PlayCircle, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Rounded.PlayCircle, null, tint = KestrelTheme.colors.textPrimary, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(5.dp))
-                                    Text("Pick GIF / Logo", color = Color.White, fontSize = 12.sp)
+                                    Text("Pick GIF / Logo", color = KestrelTheme.colors.textPrimary, fontSize = 12.sp)
                                 }
                             }
                             Spacer(Modifier.height(12.dp))
@@ -517,10 +517,10 @@ fun ChromaBackdropAtelierPage(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(12.dp))
-                                            .background(if (selected) accent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.04f))
+                                            .background(if (selected) accent.copy(alpha = 0.16f) else KestrelTheme.colors.surface)
                                             .border(
                                                 1.dp,
-                                                if (selected) accent else Color.White.copy(alpha = 0.07f),
+                                                if (selected) accent else KestrelTheme.colors.borderSubtle,
                                                 RoundedCornerShape(12.dp)
                                             )
                                             .clickable {
@@ -533,13 +533,13 @@ fun ChromaBackdropAtelierPage(
                                         Icon(
                                             imageVector = if (motion == AtelierLogoMotionStyle.CUSTOM_MEDIA) Icons.Rounded.Image else Icons.Rounded.AutoAwesome,
                                             contentDescription = null,
-                                            tint = if (selected) accent else Color.White.copy(alpha = 0.55f),
+                                            tint = if (selected) accent else KestrelTheme.colors.textSecondary,
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(Modifier.width(10.dp))
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text(motion.displayLabel, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-                                            Text(motion.description, color = Color.White.copy(alpha = 0.54f), fontSize = 11.sp)
+                                            Text(motion.displayLabel, color = KestrelTheme.colors.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                                            Text(motion.description, color = KestrelTheme.colors.textSecondary, fontSize = 11.sp)
                                         }
                                         if (selected) {
                                             Icon(Icons.Rounded.Tune, null, tint = accent, modifier = Modifier.size(16.dp))

@@ -117,20 +117,25 @@ fun StyledBottomNavBar(
     modifier: Modifier = Modifier,
     horizontalMargin: Dp = 14.dp,
     bottomPadding: Dp = 12.dp,
-    maxBarWidth: Dp = 420.dp
+    maxBarWidth: Dp = 420.dp,
+    barScale: Float = 1.0f
 ) {
     if (items.isEmpty()) return
+    val clampedScale = barScale.coerceIn(0.75f, 1.35f)
 
     if (style == NavBarStyleMode.CLASSIC) {
         ClassicBottomNavBar(
             items = items,
             selectedIndex = selectedIndex,
             onSelect = onSelect,
-            modifier = modifier
+            modifier = modifier,
+            barScale = clampedScale
         )
         return
     }
 
+    val themeColors = KestrelTheme.colors
+    val isLight = themeColors.isLightTheme
     val neon = rememberNeonNavAccent()
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
@@ -174,18 +179,20 @@ fun StyledBottomNavBar(
         style == NavBarStyleMode.NEON_WAVE
     val barHeight = when (style) {
         NavBarStyleMode.BOUNCE,
-        NavBarStyleMode.FLOATING_BUTTON -> 56.dp
-        else -> 60.dp
+        NavBarStyleMode.FLOATING_BUTTON -> (56f * clampedScale).dp
+        NavBarStyleMode.HIKARI -> (58f * clampedScale).dp
+        else -> (60f * clampedScale).dp
     }
     val topHeadroom = when (style) {
-        NavBarStyleMode.BOUNCE -> 24.dp
-        NavBarStyleMode.FLOATING_BUTTON -> 20.dp
-        NavBarStyleMode.NEON_WAVE -> 12.dp
+        NavBarStyleMode.BOUNCE -> (24f * clampedScale).dp
+        NavBarStyleMode.FLOATING_BUTTON -> (20f * clampedScale).dp
+        NavBarStyleMode.NEON_WAVE -> (12f * clampedScale).dp
         else -> 0.dp
     }
     val totalHeight = barHeight + topHeadroom
-    val labelSize = if (count >= 6) 9.5.sp else 10.5.sp
+    val labelSize = ((if (count >= 6) 9.5f else 10.5f) * clampedScale.coerceIn(0.85f, 1.15f)).sp
     val sideInset = if (count >= 6) 6.dp else 10.dp
+    val iconSizeDp = (20f * clampedScale).dp
 
     Box(
         modifier = modifier
@@ -312,6 +319,19 @@ fun StyledBottomNavBar(
                         )
                     }
 
+                    NavBarStyleMode.HIKARI -> {
+                        HikariBackground(
+                            activeCenterX = activeCenterX,
+                            slotWidthPx = slotWidthPx,
+                            activeAlpha = activeAlpha,
+                            glassGlow = glassGlow,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(barHeight)
+                        )
+                    }
+
                     NavBarStyleMode.BOUNCE,
                     NavBarStyleMode.FLOATING_BUTTON -> {
                         PillBarShell(
@@ -319,6 +339,9 @@ fun StyledBottomNavBar(
                             activeCenterX = activeCenterX,
                             activeAlpha = activeAlpha,
                             showCenterHalo = style == NavBarStyleMode.FLOATING_BUTTON,
+                            isLightTheme = isLight,
+                            surfaceColor = themeColors.surfaceLow,
+                            borderColor = themeColors.borderStrong,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
@@ -350,11 +373,13 @@ fun StyledBottomNavBar(
                             0f
                         }
 
+                        val activeInk = if (isLight && style != NavBarStyleMode.HIKARI) themeColors.textPrimary else Color.White
+                        val idleInk = if (isLight && style != NavBarStyleMode.HIKARI) themeColors.textSecondary else StyledInactiveTint
                         val tintColor by animateColorAsState(
                             targetValue = when {
-                                isActive -> Color.White
-                                proximity > 0.3f -> lerp(StyledInactiveTint, Color.White, proximity)
-                                else -> StyledInactiveTint
+                                isActive -> activeInk
+                                proximity > 0.3f -> lerp(idleInk, activeInk, proximity)
+                                else -> idleInk
                             },
                             animationSpec = tween(150),
                             label = "styledNavTint"
@@ -365,12 +390,13 @@ fun StyledBottomNavBar(
                                     NavBarStyleMode.DARK_NEON_LENS,
                                     NavBarStyleMode.SPOTLIGHT,
                                     NavBarStyleMode.NEON_WAVE -> neon.copy(alpha = 0.96f)
-                                    NavBarStyleMode.FLOATING_BUTTON -> Color.White
-                                    NavBarStyleMode.BOUNCE -> Color.White
-                                    else -> Color.White
+                                    NavBarStyleMode.FLOATING_BUTTON,
+                                    NavBarStyleMode.BOUNCE -> activeInk
+                                    NavBarStyleMode.HIKARI -> Color.White
+                                    else -> activeInk
                                 }
                             } else {
-                                StyledInactiveTint
+                                idleInk
                             },
                             animationSpec = tween(150),
                             label = "styledNavLabelTint"
@@ -436,7 +462,8 @@ fun StyledBottomNavBar(
                                             isActive = false,
                                             iconColor = tintColor,
                                             labelColor = labelColor,
-                                            labelSize = labelSize.value
+                                            labelSize = labelSize.value,
+                                            iconSize = iconSizeDp
                                         )
                                     }
                                 }
@@ -468,7 +495,8 @@ fun StyledBottomNavBar(
                                             isActive = false,
                                             iconColor = tintColor,
                                             labelColor = labelColor,
-                                            labelSize = labelSize.value
+                                            labelSize = labelSize.value,
+                                            iconSize = iconSizeDp
                                         )
                                     }
                                 }
@@ -480,7 +508,8 @@ fun StyledBottomNavBar(
                                         iconColor = if (isActive && style == NavBarStyleMode.DARK_NEON_LENS) neon else tintColor,
                                         labelColor = labelColor,
                                         labelSize = labelSize.value,
-                                        iconOffsetY = iconLiftY
+                                        iconSize = iconSizeDp,
+                                        iconOffsetY = if (style == NavBarStyleMode.HIKARI && isActive) (-2).dp else iconLiftY
                                     )
                                 }
                             }
@@ -494,7 +523,7 @@ fun StyledBottomNavBar(
                 ) {
                     val activeSlotIdx = animatedSlot.roundToInt().coerceIn(0, count - 1)
                     val activeItem = items[activeSlotIdx]
-                    val orbSize = if (style == NavBarStyleMode.BOUNCE) 46.dp else 42.dp
+                    val orbSize = ((if (style == NavBarStyleMode.BOUNCE) 46f else 42f) * clampedScale).dp
                     val orbSizePx = with(density) { orbSize.toPx() }
                     val orbCenterY = if (style == NavBarStyleMode.BOUNCE) {
                         topHeadroomPx * 0.94f
@@ -600,6 +629,7 @@ private fun StandardSlotContent(
     iconColor: Color,
     labelColor: Color,
     labelSize: Float,
+    iconSize: Dp = 20.dp,
     iconOffsetY: Dp = 0.dp
 ) {
     Column(
@@ -611,7 +641,7 @@ private fun StandardSlotContent(
                 item = item,
                 selected = isActive,
                 tint = iconColor,
-                size = 20.dp
+                size = iconSize
             )
         }
         Spacer(modifier = Modifier.height(3.dp))
@@ -940,16 +970,75 @@ private fun NeonWaveBackground(
 }
 
 @Composable
+private fun HikariBackground(
+    activeCenterX: Float,
+    slotWidthPx: Float,
+    activeAlpha: Float,
+    glassGlow: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val pillCorner = CornerRadius(size.height / 2f, size.height / 2f)
+        drawRoundRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(Color(0xF2161B26), Color(0xFA0C0F16))
+            ),
+            cornerRadius = pillCorner
+        )
+        drawRoundRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.06f))
+            ),
+            cornerRadius = pillCorner,
+            style = Stroke(width = 1.dp.toPx())
+        )
+        if (activeAlpha > 0.01f) {
+            if (glassGlow) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.14f * activeAlpha),
+                            Color.Transparent
+                        ),
+                        center = Offset(activeCenterX, size.height * 0.68f),
+                        radius = (slotWidthPx * 0.78f).coerceAtLeast(1f)
+                    ),
+                    radius = (slotWidthPx * 0.78f).coerceAtLeast(1f),
+                    center = Offset(activeCenterX, size.height * 0.68f)
+                )
+            }
+            val indicatorW = (slotWidthPx * 0.42f).coerceIn(22.dp.toPx(), 34.dp.toPx())
+            val indicatorH = 3.dp.toPx()
+            val indicatorLeft = (activeCenterX - indicatorW / 2f)
+                .coerceIn(10.dp.toPx(), (size.width - indicatorW - 10.dp.toPx()).coerceAtLeast(10.dp.toPx()))
+            val indicatorTop = size.height - indicatorH - 3.5.dp.toPx()
+            drawRoundRect(
+                color = Color.White.copy(alpha = activeAlpha),
+                topLeft = Offset(indicatorLeft, indicatorTop),
+                size = Size(indicatorW, indicatorH),
+                cornerRadius = CornerRadius(indicatorH / 2f, indicatorH / 2f)
+            )
+        }
+    }
+}
+
+@Composable
 private fun PillBarShell(
     neon: Color,
     activeCenterX: Float,
     activeAlpha: Float,
     showCenterHalo: Boolean,
+    isLightTheme: Boolean = false,
+    surfaceColor: Color = StyledBarDarkBg,
+    borderColor: Color = Color.White.copy(alpha = 0.12f),
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier) {
         val corner = CornerRadius(size.height / 2f, size.height / 2f)
-        drawRoundRect(color = StyledBarDarkBg, cornerRadius = corner)
+        drawRoundRect(
+            color = if (isLightTheme) surfaceColor.copy(alpha = 0.96f) else StyledBarDarkBg,
+            cornerRadius = corner
+        )
 
         if (showCenterHalo && activeAlpha > 0.01f) {
             drawCircle(
@@ -967,7 +1056,7 @@ private fun PillBarShell(
         }
 
         drawRoundRect(
-            color = Color.White.copy(alpha = 0.12f),
+            color = if (isLightTheme) borderColor else Color.White.copy(alpha = 0.12f),
             cornerRadius = corner,
             style = Stroke(width = 1.dp.toPx())
         )
@@ -979,13 +1068,15 @@ fun ClassicBottomNavBar(
     items: List<GlassDockItem>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    barScale: Float = 1.0f
 ) {
     if (items.isEmpty()) return
+    val clampedScale = barScale.coerceIn(0.75f, 1.35f)
     val colors = KestrelTheme.colors
     val neon = colors.accent
     val bg = if (colors.amoledBlack) Color(0xF50B0B0E) else colors.surfaceLow.copy(alpha = 0.96f)
-    val labelSize = if (items.size >= 6) 9.5.sp else 10.5.sp
+    val labelSize = ((if (items.size >= 6) 9.5f else 10.5f) * clampedScale.coerceIn(0.85f, 1.15f)).sp
 
     Column(
         modifier = modifier
@@ -997,7 +1088,7 @@ fun ClassicBottomNavBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(60.dp)
+                .height((60f * clampedScale).dp)
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1021,7 +1112,7 @@ fun ClassicBottomNavBar(
                         item = item,
                         selected = isSelected,
                         tint = tint,
-                        size = 20.dp
+                        size = (20f * clampedScale).dp
                     )
                     Spacer(modifier = Modifier.height(3.dp))
                     Text(

@@ -254,8 +254,26 @@ fun PosterSkeletonRow(
 @Composable
 fun PosterSkeletonRows(
     modifier: Modifier = Modifier,
-    rowCount: Int = 3
+    rowCount: Int = 3,
+    useCinematicPair: Boolean = false
 ) {
+    if (useCinematicPair) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            CinematicCardPairSkeleton(active = true)
+            if (rowCount > 1) {
+                val staticPhase = rememberShimmerPhase()
+                repeat(rowCount - 1) {
+                    PosterSkeletonRow(phase = staticPhase)
+                }
+            }
+        }
+        return
+    }
     val staticPhase = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     Column(
         modifier = modifier.fillMaxWidth(),

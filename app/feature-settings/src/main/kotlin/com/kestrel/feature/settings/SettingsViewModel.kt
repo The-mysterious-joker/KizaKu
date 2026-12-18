@@ -3,6 +3,11 @@ package com.kestrel.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.kestrel.core.preferences.AtelierNavBarPreset
+import com.kestrel.core.preferences.AtelierThemePolarity
+import com.kestrel.core.preferences.KestrelAtelierStore
+import com.kestrel.core.preferences.KestrelSystemDeckStore
+import com.kestrel.core.preferences.LuminanceMode
 import com.kestrel.domain.model.AppAppearanceSettings
 import com.kestrel.domain.model.AppCustomizeSettings
 import com.kestrel.domain.model.AppDeviceMode
@@ -10,6 +15,7 @@ import com.kestrel.domain.model.AppReleaseInfo
 import com.kestrel.domain.model.AppThemeMode
 import com.kestrel.domain.model.AppThemePreset
 import com.kestrel.domain.model.AppUpdateDownloadState
+import com.kestrel.domain.model.ExtensionRepoDesignStyle
 import com.kestrel.domain.model.KestrelPlugCatalog
 import com.kestrel.domain.model.KestrelPlugCategory
 import com.kestrel.domain.model.KestrelPlugState
@@ -17,6 +23,7 @@ import com.kestrel.domain.model.MangaExtensionInstallState
 import com.kestrel.domain.model.NavBarStyleMode
 import com.kestrel.domain.model.NotificationHistoryItem
 import com.kestrel.domain.model.NotificationPreferences
+import com.kestrel.domain.model.PhoneHeaderStyle
 import com.kestrel.domain.model.PlaybackStartMode
 import com.kestrel.domain.model.PlayerOrientationMode
 import com.kestrel.domain.model.PluginInstallState
@@ -900,6 +907,29 @@ class SettingsViewModel @Inject constructor(
                     }
                 )
             }
+            KestrelSystemDeckStore.updateChroma { chroma ->
+                chroma.copy(
+                    overrideGlobalTheme = false,
+                    luminanceMode = when (mode) {
+                        AppThemeMode.WHITE -> LuminanceMode.DAYLIGHT
+                        AppThemeMode.SYSTEM -> LuminanceMode.FOLLOW_SYSTEM
+                        AppThemeMode.BLACK,
+                        AppThemeMode.PURPLE -> LuminanceMode.OBSIDIAN
+                    },
+                    truePitchBlackOled = mode == AppThemeMode.BLACK
+                )
+            }
+            KestrelAtelierStore.updateChroma { chroma ->
+                chroma.copy(
+                    themePolarity = when (mode) {
+                        AppThemeMode.WHITE -> AtelierThemePolarity.LIGHT
+                        AppThemeMode.SYSTEM -> AtelierThemePolarity.SYSTEM
+                        AppThemeMode.BLACK,
+                        AppThemeMode.PURPLE -> AtelierThemePolarity.DARK
+                    },
+                    oledBlack = mode == AppThemeMode.BLACK
+                )
+            }
         }
     }
 
@@ -924,6 +954,47 @@ class SettingsViewModel @Inject constructor(
     fun setAmoledBlack(enabled: Boolean) {
         viewModelScope.launch {
             settingsRepository.updateAppAppearanceSettings { it.copy(amoledBlack = enabled) }
+        }
+    }
+
+    fun setAppUiScale(scale: Float) {
+        val clamped = (Math.round(scale * 20f) / 20f).coerceIn(0.85f, 1.20f)
+        viewModelScope.launch {
+            settingsRepository.updateAppAppearanceSettings { it.copy(appUiScale = clamped) }
+        }
+    }
+
+    fun setExtensionRepoDesign(design: ExtensionRepoDesignStyle) {
+        viewModelScope.launch {
+            settingsRepository.updateAppAppearanceSettings { it.copy(extensionRepoDesign = design) }
+        }
+    }
+
+    fun setPhoneHeaderStyle(style: PhoneHeaderStyle) {
+        viewModelScope.launch {
+            settingsRepository.updateAppCustomizeSettings {
+                it.copy(
+                    phoneHeaderStyle = style,
+                    highlightedPosterCarousel = style == PhoneHeaderStyle.SPOTLIGHT
+                )
+            }
+            KestrelAtelierStore.updatePosterShowcase {
+                it.copy(highlightedPosterCarousel = style == PhoneHeaderStyle.SPOTLIGHT)
+            }
+        }
+    }
+
+    fun setShowPosterTitles(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.updateAppCustomizeSettings { it.copy(showPosterTitles = enabled) }
+            KestrelAtelierStore.updatePosterShowcase { it.copy(showPosterTitles = enabled) }
+        }
+    }
+
+    fun setHikariPosterGlow(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.updateAppCustomizeSettings { it.copy(hikariPosterGlow = enabled) }
+            KestrelAtelierStore.updatePosterShowcase { it.copy(hikariPosterGlow = enabled) }
         }
     }
 
@@ -1701,12 +1772,27 @@ class SettingsViewModel @Inject constructor(
 
     // ==================== NAVIGATION BAR CUSTOMIZATION ====================
 
-    fun setNavBarStyle(style: NavBarStyleMode) = updateCustomize {
-        it.copy(navBarStyle = style)
+    fun setNavBarStyle(style: NavBarStyleMode) {
+        updateCustomize { it.copy(navBarStyle = style) }
+        if (style == NavBarStyleMode.HIKARI) {
+            KestrelAtelierStore.updateCanvasDock { it.copy(navBarPreset = AtelierNavBarPreset.HIKARI) }
+        }
     }
 
     fun setNavBarGlassGlow(enabled: Boolean) = updateCustomize {
         it.copy(navBarGlassGlow = enabled)
+    }
+
+    fun setNavBottomMarginDp(marginDp: Int) {
+        val clamped = marginDp.coerceIn(0, 32)
+        updateCustomize { it.copy(navBottomMarginDp = clamped) }
+        KestrelAtelierStore.updateCanvasDock { it.copy(navBottomMarginDp = clamped) }
+    }
+
+    fun setNavBarScale(scale: Float) {
+        val clamped = (Math.round(scale * 20f) / 20f).coerceIn(0.75f, 1.35f)
+        updateCustomize { it.copy(navBarScale = clamped) }
+        KestrelAtelierStore.updateCanvasDock { it.copy(navBarScale = clamped) }
     }
 
     fun setLiquidGlassUiEnabled(enabled: Boolean) = updateCustomize {

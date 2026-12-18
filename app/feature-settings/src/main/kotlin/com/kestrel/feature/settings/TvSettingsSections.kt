@@ -2042,8 +2042,8 @@ internal fun <T> TvChoicePickerDialog(
             modifier = Modifier
                 .width(460.dp)
                 .clip(RoundedCornerShape(22.dp))
-                .background(Color(0xFF14171F))
-                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(22.dp))
+                .background(colors.surfaceLow)
+                .border(1.dp, colors.borderStrong, RoundedCornerShape(22.dp))
                 .padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -2075,7 +2075,7 @@ internal fun <T> TvChoicePickerDialog(
                             .tvFocusable(
                                 shape = RoundedCornerShape(14.dp),
                                 focusedScale = 1.02f,
-                                focusedBorderColor = Color.White,
+                                focusedBorderColor = if (colors.isLightTheme) colors.textPrimary else Color.White,
                                 unfocusedBorderColor = if (selected) colors.accent else colors.borderSubtle,
                                 focusedBackground = if (selected) colors.accent else colors.surfaceHigh,
                                 unfocusedBackground = if (selected) colors.accentDim else colors.surfaceLow,
@@ -2142,8 +2142,8 @@ internal fun TvConfirmDialog(
             modifier = Modifier
                 .width(440.dp)
                 .clip(RoundedCornerShape(22.dp))
-                .background(Color(0xFF14171F))
-                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(22.dp))
+                .background(colors.surfaceLow)
+                .border(1.dp, colors.borderStrong, RoundedCornerShape(22.dp))
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -2169,7 +2169,7 @@ internal fun TvConfirmDialog(
                         .tvFocusable(
                             shape = RoundedCornerShape(12.dp),
                             focusedScale = 1.03f,
-                            focusedBorderColor = Color.White,
+                            focusedBorderColor = if (colors.isLightTheme) colors.textPrimary else Color.White,
                             unfocusedBorderColor = colors.borderSubtle,
                             focusedBackground = colors.surfaceHigh,
                             unfocusedBackground = colors.surfaceLow,

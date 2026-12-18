@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import coil3.compose.AsyncImage
@@ -86,9 +87,12 @@ fun LiquidGlassDock(
     shrunk: Boolean,
     backdrop: GlassBackdrop,
     config: LiquidGlassUiConfig,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    barScale: Float = 1.0f,
+    bottomPadding: Dp? = null
 ) {
     if (items.isEmpty()) return
+    val clampedScale = barScale.coerceIn(0.75f, 1.35f)
     val light = KestrelTheme.colors.isLightTheme
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
@@ -103,9 +107,11 @@ fun LiquidGlassDock(
         animationSpec = spring(dampingRatio = 0.80f, stiffness = 540f),
         label = "liquidDockShrink"
     )
-    val dockHeight = lerp(LiquidDockExpandedHeight, LiquidDockShrunkHeight, shrink)
+    val dockHeight = lerp(LiquidDockExpandedHeight * clampedScale, LiquidDockShrunkHeight * clampedScale, shrink)
     val widthFraction = 1f - 0.18f * shrink
-    val bottomOffset = lerp(14.dp, 6.dp, shrink)
+    val expandedBottom = (bottomPadding ?: 14.dp).coerceIn(0.dp, 32.dp)
+    val shrunkBottom = (expandedBottom - 6.dp).coerceAtLeast(0.dp)
+    val bottomOffset = lerp(expandedBottom, shrunkBottom, shrink)
 
     Box(
         modifier = modifier
@@ -115,7 +121,7 @@ fun LiquidGlassDock(
     ) {
         BoxWithConstraints(
             modifier = Modifier
-                .widthIn(max = LiquidDockMaxWidth)
+                .widthIn(max = LiquidDockMaxWidth * clampedScale.coerceIn(0.85f, 1.15f))
                 .fillMaxWidth(widthFraction)
                 .height(dockHeight)
         ) {
@@ -378,6 +384,7 @@ fun LiquidGlassDock(
                             selected = isActive,
                             focusWeight = focusWeight,
                             light = light,
+                            iconSize = (23f * clampedScale).dp,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight(),
@@ -401,6 +408,7 @@ private fun LiquidDockIconButton(
     selected: Boolean,
     focusWeight: Float,
     light: Boolean,
+    iconSize: androidx.compose.ui.unit.Dp = 23.dp,
     modifier: Modifier,
     onClick: () -> Unit
 ) {
@@ -426,7 +434,7 @@ private fun LiquidDockIconButton(
         if (!item.profileAvatarUrl.isNullOrBlank()) {
             Box(
                 modifier = Modifier
-                    .size(24.dp)
+                    .size(iconSize + 1.dp)
                     .graphicsLayer {
                         scaleX = iconScale
                         scaleY = iconScale
@@ -453,7 +461,7 @@ private fun LiquidDockIconButton(
                 contentDescription = null,
                 tint = tint,
                 modifier = Modifier
-                    .size(23.dp)
+                    .size(iconSize)
                     .graphicsLayer {
                         scaleX = iconScale
                         scaleY = iconScale

@@ -25,6 +25,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,7 +36,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.kestrel.core.designsystem.CinematicLoadingOverlay
 import com.kestrel.core.designsystem.KestrelTheme
+import com.kestrel.core.designsystem.hikariPosterGlow
+import com.kestrel.core.designsystem.rememberHikariPosterGlowColor
 import com.kestrel.core.designsystem.rememberKestrelImageRequest
 import com.kestrel.core.designsystem.tvFocusable
 import com.kestrel.domain.model.MangaBrowseMode
@@ -169,19 +173,26 @@ fun TvMangaScreen(
                                 )
                                 .padding(horizontal = 20.dp, vertical = 10.dp)
                         ) {
-                            Text("Install Manga Sources", color = colors.onAccent, fontWeight = FontWeight.Bold)
+                            Text("Manage Sources in Settings", color = colors.onAccent, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
 
             state.isLoading && displayItems.isEmpty() -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = colors.accent)
-                }
+                CinematicLoadingOverlay(
+                    stages = listOf(
+                        "Connecting manga provider...",
+                        "Loading titles...",
+                        "Preparing covers..."
+                    ),
+                    active = true,
+                    modifier = Modifier.weight(1f)
+                )
             }
 
             else -> {
+                val posterDisplay = KestrelTheme.posterDisplay
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 152.dp * scale),
                     contentPadding = PaddingValues(bottom = 32.dp),
@@ -191,16 +202,26 @@ fun TvMangaScreen(
                 ) {
                     items(displayItems, key = { "${it.sourceId}_${it.url}" }) { manga ->
                         val req = rememberKestrelImageRequest(manga.coverUrl, manga.coverHeaders, 300, 440)
+                        val glowColor by rememberHikariPosterGlowColor(
+                            imageUrl = manga.coverUrl,
+                            enabled = posterDisplay.hikariGlow,
+                            headers = manga.coverHeaders
+                        )
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(210.dp * scale)
+                                    .hikariPosterGlow(
+                                        glowColor = glowColor,
+                                        cornerRadius = 14.dp,
+                                        enabled = posterDisplay.hikariGlow
+                                    )
                                     .tvFocusable(
                                         shape = RoundedCornerShape(14.dp),
                                         focusedScale = 1.05f,
                                         focusedBorderColor = Color.White,
-                                        unfocusedBorderColor = colors.borderSubtle,
+                                        unfocusedBorderColor = if (posterDisplay.hikariGlow) glowColor.copy(alpha = 0.55f) else colors.borderSubtle,
                                         focusedBackground = colors.surfaceHigh,
                                         unfocusedBackground = colors.surfaceLow,
                                         onClick = { onOpenManga(manga) }
@@ -215,14 +236,16 @@ fun TvMangaScreen(
                                     )
                                 }
                             }
-                            Text(
-                                text = manga.title,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            if (posterDisplay.showTitles) {
+                                Text(
+                                    text = manga.title,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }

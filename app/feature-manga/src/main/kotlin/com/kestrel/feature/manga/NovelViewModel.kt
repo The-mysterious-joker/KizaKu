@@ -54,7 +54,7 @@ data class NovelCatalogUiState(
     val continueReading: List<MangaProgressInfo> = emptyList(),
     val currentPage: Int = 1,
     val hasNextPage: Boolean = false,
-    val isLoading: Boolean = true,
+    val isLoading: Boolean = false,
     val isSearching: Boolean = false,
     val isLoadingMore: Boolean = false,
     val error: String? = null
@@ -94,9 +94,6 @@ class NovelCatalogViewModel @Inject constructor(
                         !ext.packageName.contains(".animeextension.", ignoreCase = true) &&
                         !isTrackerOnly
                 }
-                val newIds = installedNovels.map { it.id }.toSet()
-                val shouldReload = previousIds == null || previousIds != newIds
-                previousIds = newIds
                 _uiState.update { cur ->
                     val currentSelected = cur.selectedSourceId
                     val stillValid = currentSelected == null || installedNovels.any { plugin ->
@@ -108,9 +105,6 @@ class NovelCatalogViewModel @Inject constructor(
                         installedNovelPlugins = installedNovels,
                         selectedSourceId = if (stillValid) currentSelected else null
                     )
-                }
-                if (shouldReload) {
-                    loadCatalog()
                 }
             }
         }

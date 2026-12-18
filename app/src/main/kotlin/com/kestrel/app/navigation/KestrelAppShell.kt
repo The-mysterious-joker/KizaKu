@@ -910,6 +910,8 @@ fun KestrelAppShell(
                     shrunk = effectiveShrunk,
                     backdrop = liquidBackdrop,
                     config = liquidGlassConfig,
+                    barScale = customize.navBarScale,
+                    bottomPadding = customize.navBottomMarginDp.coerceIn(0, 32).dp,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
@@ -921,6 +923,8 @@ fun KestrelAppShell(
                     onSelect = handleDockSelect,
                     style = customize.navBarStyle,
                     glassGlow = customize.navBarGlassGlow,
+                    bottomPadding = customize.navBottomMarginDp.coerceIn(0, 32).dp,
+                    barScale = customize.navBarScale,
                     modifier = if (customize.navBarStyle == NavBarStyleMode.CLASSIC) {
                         Modifier.align(Alignment.BottomCenter)
                     } else {

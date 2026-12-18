@@ -13,7 +13,9 @@ import java.net.URLDecoder
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +30,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -39,6 +42,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Cloud
@@ -118,6 +122,8 @@ import com.kestrel.core.designsystem.SourceBadge
 import com.kestrel.core.designsystem.glassPanel
 import com.kestrel.core.designsystem.kestrelNavClearance
 import com.kestrel.core.designsystem.rememberKestrelImageRequest
+import com.kestrel.domain.model.AppThemeMode
+import com.kestrel.domain.model.ExtensionRepoDesignStyle
 import com.kestrel.domain.model.PluginInstallState
 import com.kestrel.domain.model.PluginMetadata
 import com.kestrel.domain.model.ProviderSettingField
@@ -130,9 +136,6 @@ private const val PAGE_HUB = "hub"
 private const val PAGE_INSTALLED = "installed"
 private const val PAGE_LIST_PREFIX = "list:"
 private const val PAGE_REPO_PREFIX = "repo:"
-
-private val LilacText = Color(0xFFBBA9FF)
-private val IconTileTint = Color(0xFFD7CBFF)
 
 private enum class RepoFilter(
     val key: String,
@@ -150,7 +153,10 @@ private enum class RepoFilter(
     SKYSTREAM("SKYSTREAM", "SkyStream repos", "repo.json / mega_repo.json · .sky plugins", RepoType.SKYSTREAM, Icons.Outlined.Extension),
     HIKARI("HIKARI", "Hikari repos", "repo.json · .hiki extensions", RepoType.HIKARI, Icons.Outlined.SystemUpdateAlt),
     NUVIO("NUVIO", "Nuvio repos", "manifest.json · Nuvio providers", RepoType.NUVIO, Icons.Outlined.PlayArrow),
-    STREMIO("STREMIO", "Stremio repos", "manifest.json · Stremio addons", RepoType.STREMIO, Icons.Outlined.Movie);
+    STREMIO("STREMIO", "Stremio repos", "manifest.json · Stremio addons", RepoType.STREMIO, Icons.Outlined.Movie),
+    ANYMEX("ANYMEX", "AnymeX / Manga repos", "Aniyomi & AnymeX manga sources", RepoType.ANYMEX, Icons.Outlined.AutoStories),
+    LEGADO("LEGADO", "Legado / Novel repos", "Novel book sources & readers", RepoType.LEGADO, Icons.Outlined.AutoStories),
+    HOME_SERVER("HOME_SERVER", "Home Server & IPTV", "Self-hosted & live media sources", RepoType.HOME_SERVER, Icons.Outlined.Language);
 
     companion object {
         fun fromKey(key: String): RepoFilter = entries.firstOrNull { it.key == key } ?: ALL
@@ -209,9 +215,16 @@ fun ExtensionsScreen(
     val appear = remember(page) { Animatable(0f) }
     LaunchedEffect(page) { appear.animateTo(1f, tween(240)) }
 
+    val colors = KestrelTheme.colors
+    val backdropStyle = if (colors.themeMode == AppThemeMode.PURPLE) {
+        KestrelBackdrop.Purple
+    } else {
+        KestrelBackdrop.Dark
+    }
+
     KestrelBackground(
         modifier = modifier.fillMaxSize(),
-        style = KestrelBackdrop.Purple
+        style = backdropStyle
     ) {
         Column(
             modifier = Modifier
@@ -224,17 +237,33 @@ fun ExtensionsScreen(
         ) {
             when {
                 page == PAGE_HUB -> {
-                    GlassScreenHeader(
-                        title = "Extensions",
-                        subtitle = "CloudStream, Vega, Zangetsu, SkyStream, Hikari, Nuvio & Stremio"
-                    )
-                    BannerCard(state = state, onDismiss = viewModel::dismissBanner)
-                    HubPage(
-                        state = state,
-                        bottomPadding = navClearance + 76.dp,
-                        onNavigate = { target -> go(target) },
-                        onRestoreDefaults = viewModel::restoreDefaultRepositories
-                    )
+                    if (state.extensionRepoDesign == ExtensionRepoDesignStyle.COMPACT_HUB) {
+                        BannerCard(state = state, onDismiss = viewModel::dismissBanner)
+                        CompactExtensionHubPage(
+                            state = state,
+                            bottomPadding = navClearance + 24.dp,
+                            onSearchChange = viewModel::onSearchQueryChanged,
+                            onNavigate = { target -> go(target) },
+                            onOpenAddRepo = { showAddDialog = true },
+                            onRestoreDefaults = viewModel::restoreDefaultRepositories,
+                            onOpenPluginSettings = viewModel::openPluginSettings,
+                            onInstallOrUpdatePlugin = viewModel::installOrUpdatePlugin,
+                            onUninstallPlugin = viewModel::uninstallPlugin,
+                            onTogglePluginEnabled = viewModel::togglePluginEnabled
+                        )
+                    } else {
+                        GlassScreenHeader(
+                            title = "Extensions",
+                            subtitle = "CloudStream, Vega, Zangetsu, SkyStream, Hikari, Nuvio & Stremio"
+                        )
+                        BannerCard(state = state, onDismiss = viewModel::dismissBanner)
+                        HubPage(
+                            state = state,
+                            bottomPadding = navClearance + 76.dp,
+                            onNavigate = { target -> go(target) },
+                            onRestoreDefaults = viewModel::restoreDefaultRepositories
+                        )
+                    }
                 }
 
                 page == PAGE_INSTALLED -> {
@@ -249,7 +278,7 @@ fun ExtensionsScreen(
                             Text(
                                 text = "${installed.size} installed",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = LilacText
+                                color = colors.accent
                             )
                         }
                     )
@@ -295,7 +324,7 @@ fun ExtensionsScreen(
                                 Text(
                                     text = "${repoPlugins.size} plugins",
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = LilacText
+                                    color = colors.accent
                                 )
                                 ActionCircle(
                                     icon = Icons.Outlined.Refresh,
@@ -363,7 +392,7 @@ fun ExtensionsScreen(
                             Text(
                                 text = "${repos.size} repos",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = LilacText
+                                color = colors.accent
                             )
                         }
                     )
@@ -405,7 +434,8 @@ fun ExtensionsScreen(
             }
         }
 
-        val showAddButton = page == PAGE_HUB || page.startsWith(PAGE_LIST_PREFIX)
+        val showAddButton = (page == PAGE_HUB && state.extensionRepoDesign == ExtensionRepoDesignStyle.CLASSIC) ||
+            page.startsWith(PAGE_LIST_PREFIX)
         if (showAddButton) {
             Row(
                 modifier = Modifier
@@ -416,9 +446,9 @@ fun ExtensionsScreen(
                     .clip(CircleShape)
                     .glassPanel(
                         cornerRadius = 28.dp,
-                        tint = KestrelTheme.colors.accentAmber.copy(alpha = 0.30f),
-                        rimColor = KestrelTheme.colors.accentAmber,
-                        rimAlpha = 0.85f
+                        tint = colors.accent.copy(alpha = if (colors.isLightTheme) 0.14f else 0.24f),
+                        rimColor = colors.accent,
+                        rimAlpha = 0.72f
                     )
                     .clickable { showAddDialog = true },
                 verticalAlignment = Alignment.CenterVertically,
@@ -427,7 +457,7 @@ fun ExtensionsScreen(
                 Icon(
                     imageVector = Icons.Outlined.Add,
                     contentDescription = null,
-                    tint = KestrelTheme.colors.accentAmber,
+                    tint = colors.accent,
                     modifier = Modifier.size(22.dp)
                 )
                 Spacer(modifier = Modifier.size(8.dp))
@@ -435,7 +465,7 @@ fun ExtensionsScreen(
                     text = "Add repo",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = KestrelTheme.colors.accentAmber
+                    color = colors.accent
                 )
             }
         }
@@ -486,6 +516,614 @@ fun ExtensionsScreen(
 // Pages
 // ---------------------------------------------------------------------------------------------
 
+private data class CompactEngineTile(
+    val title: String,
+    val countLabel: String,
+    val icon: ImageVector,
+    val target: String
+)
+
+/**
+ * Compact categorized Extension & Repository Hub matching the user's supplied layout while
+ * strictly adhering to the active single theme palette (no multicolor badges or rainbow clutter).
+ */
+@Composable
+private fun CompactExtensionHubPage(
+    state: ExtensionsUiState,
+    bottomPadding: Dp,
+    onSearchChange: (String) -> Unit,
+    onNavigate: (String) -> Unit,
+    onOpenAddRepo: () -> Unit,
+    onRestoreDefaults: () -> Unit,
+    onOpenPluginSettings: (PluginMetadata) -> Unit,
+    onInstallOrUpdatePlugin: (PluginMetadata) -> Unit,
+    onUninstallPlugin: (String) -> Unit,
+    onTogglePluginEnabled: (String, Boolean) -> Unit
+) {
+    val colors = KestrelTheme.colors
+    val installedCount = remember(state.plugins) { state.plugins.count { it.isInstalled() } }
+    val activeCount = remember(state.plugins) { state.plugins.count { it.isInstalled() && it.isEnabled } }
+    val repoCount = state.repositories.size
+    val languageCount = remember(state.availableLanguages) {
+        state.availableLanguages.size.coerceAtLeast(if (repoCount > 0) 1 else 0)
+    }
+
+    val countsByType = remember(state.repositories) {
+        state.repositories.groupingBy { it.type }.eachCount()
+    }
+    val videoEngines = remember(countsByType) {
+        listOf(
+            CompactEngineTile(
+                title = "CloudStream",
+                countLabel = "${countsByType[RepoType.CLOUDSTREAM] ?: 0} repos",
+                icon = Icons.Outlined.Cloud,
+                target = PAGE_LIST_PREFIX + RepoFilter.CLOUDSTREAM.key
+            ),
+            CompactEngineTile(
+                title = "Hikari",
+                countLabel = "${countsByType[RepoType.HIKARI] ?: 0} repos",
+                icon = Icons.Outlined.SystemUpdateAlt,
+                target = PAGE_LIST_PREFIX + RepoFilter.HIKARI.key
+            ),
+            CompactEngineTile(
+                title = "Nuvio",
+                countLabel = "${countsByType[RepoType.NUVIO] ?: 0} repos",
+                icon = Icons.Outlined.PlayArrow,
+                target = PAGE_LIST_PREFIX + RepoFilter.NUVIO.key
+            ),
+            CompactEngineTile(
+                title = "SkyStream",
+                countLabel = "${countsByType[RepoType.SKYSTREAM] ?: 0} repos",
+                icon = Icons.Outlined.Extension,
+                target = PAGE_LIST_PREFIX + RepoFilter.SKYSTREAM.key
+            ),
+            CompactEngineTile(
+                title = "Aniyomi / Echo",
+                countLabel = "${countsByType[RepoType.ECHO] ?: 0} repos",
+                icon = Icons.Outlined.Extension,
+                target = PAGE_LIST_PREFIX + RepoFilter.ECHO.key
+            ),
+            CompactEngineTile(
+                title = "Vega",
+                countLabel = "${countsByType[RepoType.VEGA] ?: 0} repos",
+                icon = Icons.Outlined.Language,
+                target = PAGE_LIST_PREFIX + RepoFilter.VEGA.key
+            ),
+            CompactEngineTile(
+                title = "Zangetsu",
+                countLabel = "${countsByType[RepoType.ZANGETSU] ?: 0} repos",
+                icon = Icons.Outlined.PlayArrow,
+                target = PAGE_LIST_PREFIX + RepoFilter.ZANGETSU.key
+            ),
+            CompactEngineTile(
+                title = "Stremio",
+                countLabel = "${countsByType[RepoType.STREMIO] ?: 0} addons",
+                icon = Icons.Outlined.Movie,
+                target = PAGE_LIST_PREFIX + RepoFilter.STREMIO.key
+            )
+        )
+    }
+    val mangaNovelEngines = remember(countsByType) {
+        listOf(
+            CompactEngineTile(
+                title = "AnymeX",
+                countLabel = "${countsByType[RepoType.ANYMEX] ?: 0} repos",
+                icon = Icons.Outlined.AutoStories,
+                target = PAGE_LIST_PREFIX + RepoFilter.ANYMEX.key
+            ),
+            CompactEngineTile(
+                title = "Seanime",
+                countLabel = "${countsByType[RepoType.SEANIME] ?: 0} repos",
+                icon = Icons.Outlined.PlayArrow,
+                target = PAGE_LIST_PREFIX + RepoFilter.SEANIME.key
+            ),
+            CompactEngineTile(
+                title = "Legado",
+                countLabel = "${countsByType[RepoType.LEGADO] ?: 0} repos",
+                icon = Icons.Outlined.AutoStories,
+                target = PAGE_LIST_PREFIX + RepoFilter.LEGADO.key
+            ),
+            CompactEngineTile(
+                title = "Home Server",
+                countLabel = "${countsByType[RepoType.HOME_SERVER] ?: 0} repos",
+                icon = Icons.Outlined.Folder,
+                target = PAGE_LIST_PREFIX + RepoFilter.HOME_SERVER.key
+            )
+        )
+    }
+
+    val query = state.searchQuery.trim()
+    val filteredSearchPlugins = remember(state.plugins, query) {
+        if (query.isBlank()) emptyList() else state.plugins.take(30)
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = bottomPadding),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // Header Row: "Extensions" + language/source counter orb
+        item(key = "compact_header") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Extensions",
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.5).sp
+                        ),
+                        color = colors.textPrimary
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = colors.surfaceLow,
+                        border = BorderStroke(1.dp, colors.borderSubtle),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable { onNavigate(PAGE_LIST_PREFIX + RepoFilter.ALL.key) }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Language,
+                                contentDescription = null,
+                                tint = colors.accent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "$languageCount",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.textPrimary
+                            )
+                        }
+                    }
+                }
+
+                // 3 compact status pills (single theme palette)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CompactStatusPill(text = "$installedCount installed")
+                    CompactStatusPill(text = "$activeCount active")
+                    CompactStatusPill(text = "$repoCount repos")
+                }
+            }
+        }
+
+        // Search input
+        item(key = "compact_search") {
+            GlassSearchField(
+                value = state.searchQuery,
+                onValueChange = onSearchChange,
+                placeholder = "Search extensions & sources…",
+                onClear = { onSearchChange("") }
+            )
+        }
+
+        if (query.isNotBlank()) {
+            item(key = "compact_search_label") {
+                CompactSectionHeading(title = "Matching Extensions (${filteredSearchPlugins.size})")
+            }
+            if (filteredSearchPlugins.isEmpty()) {
+                item(key = "compact_search_empty") {
+                    Text(
+                        text = "No extensions match \"$query\".",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary,
+                        modifier = Modifier.padding(vertical = 8.dp)
+                    )
+                }
+            } else {
+                items(filteredSearchPlugins, key = { it.id }, contentType = { "compact_plugin" }) { plugin ->
+                    val canOpenSettings = plugin.id in state.configurablePluginIds ||
+                        plugin.repoType == RepoType.STREMIO ||
+                        ((plugin.repoType == RepoType.NUVIO ||
+                            plugin.repoType == RepoType.VEGA ||
+                            plugin.repoType == RepoType.ZANGETSU ||
+                            plugin.repoType == RepoType.SKYSTREAM) && plugin.isInstalled())
+                    PluginCard(
+                        plugin = plugin,
+                        isBusy = plugin.id in state.busyPluginIds,
+                        showSettings = canOpenSettings,
+                        isSettingsLoading = plugin.id in state.loadingSettingsPluginIds,
+                        onOpenSettings = { onOpenPluginSettings(plugin) },
+                        onInstallOrUpdate = { onInstallOrUpdatePlugin(plugin) },
+                        onUninstall = { onUninstallPlugin(plugin.id) },
+                        onToggleEnabled = { enabled -> onTogglePluginEnabled(plugin.id, enabled) }
+                    )
+                }
+            }
+        } else {
+            // Hero Management Card: "All sources & management"
+            item(key = "compact_hero") {
+                Surface(
+                    onClick = { onNavigate(PAGE_INSTALLED) },
+                    shape = RoundedCornerShape(22.dp),
+                    color = colors.surfaceLow,
+                    border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(colors.accent.copy(alpha = 0.14f))
+                                .border(1.dp, colors.accent.copy(alpha = 0.30f), RoundedCornerShape(13.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Extension,
+                                contentDescription = null,
+                                tint = colors.accent,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "All sources & management",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "$installedCount extensions installed · $activeCount enabled",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = colors.accent
+                        )
+                    }
+                }
+            }
+
+            // 3-up Quick Tiles: Repos / Installed / Clone
+            item(key = "compact_quick_tiles") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CompactQuickTile(
+                        title = "Repos",
+                        badge = "$repoCount",
+                        icon = Icons.Outlined.Folder,
+                        onClick = { onNavigate(PAGE_LIST_PREFIX + RepoFilter.ALL.key) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    CompactQuickTile(
+                        title = "Installed",
+                        badge = "$installedCount",
+                        icon = Icons.Outlined.Extension,
+                        onClick = { onNavigate(PAGE_INSTALLED) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    CompactQuickTile(
+                        title = "Clone",
+                        badge = "Add",
+                        icon = Icons.Outlined.Add,
+                        onClick = onOpenAddRepo,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            // Section 1: Video & Anime Engines (2-column grid)
+            item(key = "compact_video_heading") {
+                CompactSectionHeading(title = "Video & Anime Engines")
+            }
+            items(videoEngines.chunked(2), key = { row -> row.joinToString { it.title } }) { pair ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    pair.forEach { engine ->
+                        CompactEngineCard(
+                            tile = engine,
+                            onClick = { onNavigate(engine.target) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (pair.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+
+            // Section 2: Manga & Novels (2-column grid)
+            item(key = "compact_manga_heading") {
+                CompactSectionHeading(title = "Manga & Novels")
+            }
+            items(mangaNovelEngines.chunked(2), key = { row -> row.joinToString { it.title } }) { pair ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    pair.forEach { engine ->
+                        CompactEngineCard(
+                            tile = engine,
+                            onClick = { onNavigate(engine.target) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (pair.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+
+            // Section 3: Live TV, Scrapers & Web
+            item(key = "compact_web_heading") {
+                CompactSectionHeading(title = "Live TV, Scrapers & Web")
+            }
+            item(key = "compact_web_actions") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CompactActionRowCard(
+                        icon = Icons.Outlined.Add,
+                        title = "Add Custom Repository",
+                        subtitle = "Paste CloudStream, Nuvio, Stremio, Hikari or Manga URL",
+                        onClick = onOpenAddRepo
+                    )
+                    CompactActionRowCard(
+                        icon = Icons.Outlined.Refresh,
+                        title = "Restore Default Repositories",
+                        subtitle = "Re-add bundled Vega, Zangetsu, SkyStream & Hikari sources",
+                        onClick = onRestoreDefaults
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactStatusPill(text: String) {
+    val colors = KestrelTheme.colors
+    Surface(
+        shape = CircleShape,
+        color = colors.accent.copy(alpha = if (colors.isLightTheme) 0.10f else 0.14f),
+        border = BorderStroke(1.dp, colors.borderSubtle)
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            color = colors.textPrimary,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+        )
+    }
+}
+
+@Composable
+private fun CompactSectionHeading(title: String) {
+    val colors = KestrelTheme.colors
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.padding(top = 4.dp, start = 2.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .height(18.dp)
+                .clip(CircleShape)
+                .background(colors.accent)
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.textPrimary
+        )
+    }
+}
+
+@Composable
+private fun CompactQuickTile(
+    title: String,
+    badge: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = KestrelTheme.colors
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        color = colors.surfaceLow,
+        border = BorderStroke(1.dp, colors.borderSubtle),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.accent.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = colors.accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = colors.surface,
+                    border = BorderStroke(1.dp, colors.borderSubtle)
+                ) {
+                    Text(
+                        text = badge,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.textSecondary,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactEngineCard(
+    tile: CompactEngineTile,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = KestrelTheme.colors
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        color = colors.surfaceLow,
+        border = BorderStroke(1.dp, colors.borderSubtle),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(colors.accent.copy(alpha = 0.12f))
+                    .border(1.dp, colors.borderSubtle, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = tile.icon,
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = tile.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = tile.countLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactActionRowCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    val colors = KestrelTheme.colors
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        color = colors.surfaceLow,
+        border = BorderStroke(1.dp, colors.borderSubtle),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.accent.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = colors.textSecondary
+            )
+        }
+    }
+}
+
 @Composable
 private fun HubPage(
     state: ExtensionsUiState,
@@ -493,6 +1131,7 @@ private fun HubPage(
     onNavigate: (String) -> Unit,
     onRestoreDefaults: () -> Unit
 ) {
+    val colors = KestrelTheme.colors
     val installed = remember(state.plugins) { state.plugins.count { it.isInstalled() } }
     val enabled = remember(state.plugins) { state.plugins.count { it.isInstalled() && it.isEnabled } }
     val rows = remember(state.repositories) {
@@ -534,7 +1173,7 @@ private fun HubPage(
             Text(
                 text = "ADD A SOURCE",
                 style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.4.sp),
-                color = KestrelTheme.colors.textMuted,
+                color = colors.textMuted,
                 modifier = Modifier.padding(start = 6.dp, top = 4.dp)
             )
         }
@@ -563,7 +1202,7 @@ private fun HubPage(
                                 .fillMaxWidth()
                                 .padding(start = 78.dp)
                                 .height(1.dp)
-                                .background(Color.White.copy(alpha = 0.08f))
+                                .background(colors.borderSubtle)
                         )
                     }
                 }
@@ -604,15 +1243,16 @@ private fun MenuRowContent(
                 .clip(RoundedCornerShape(17.dp))
                 .glassPanel(
                     cornerRadius = 17.dp,
-                    tint = Color(0xFF9B7BFF).copy(alpha = 0.22f),
-                    rimAlpha = 0.5f
+                    tint = colors.accent.copy(alpha = 0.16f),
+                    rimColor = colors.borderSubtle,
+                    rimAlpha = 0.6f
                 ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = IconTileTint,
+                tint = colors.accent,
                 modifier = Modifier.size(26.dp)
             )
         }
@@ -797,14 +1437,16 @@ private fun RepositoryCard(
                     .size(58.dp)
                     .clip(RoundedCornerShape(19.dp))
                     .background(
-                        Brush.linearGradient(listOf(Color(0xFF9B7BFF), Color(0xFF5B3FD0)))
+                        Brush.linearGradient(
+                            listOf(colors.accent, colors.accent.copy(alpha = 0.78f))
+                        )
                     ),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = repo.name.trim().take(1).uppercase(),
                     style = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Bold),
-                    color = Color.White
+                    color = colors.onAccent
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
@@ -957,7 +1599,7 @@ private fun PluginCard(
                 modifier = Modifier
                     .size(54.dp)
                     .clip(RoundedCornerShape(17.dp))
-                    .background(Color.White.copy(alpha = 0.10f)),
+                    .background(colors.surfaceHigh),
                 contentAlignment = Alignment.Center
             ) {
                 if (iconRequest != null) {
@@ -971,7 +1613,7 @@ private fun PluginCard(
                     Icon(
                         imageVector = Icons.Outlined.Extension,
                         contentDescription = null,
-                        tint = colors.accentAmber
+                        tint = colors.accent
                     )
                 }
             }
@@ -1021,11 +1663,11 @@ private fun PluginCard(
         Spacer(modifier = Modifier.height(12.dp))
 
         val switchColors = SwitchDefaults.colors(
-            checkedTrackColor = colors.accentAmber,
-            checkedThumbColor = Color(0xFF1A1300),
-            uncheckedTrackColor = Color.White.copy(alpha = 0.12f),
+            checkedTrackColor = colors.accent,
+            checkedThumbColor = colors.onAccent,
+            uncheckedTrackColor = colors.surfaceHigh,
             uncheckedThumbColor = colors.textSecondary,
-            uncheckedBorderColor = Color.White.copy(alpha = 0.25f)
+            uncheckedBorderColor = colors.borderSubtle
         )
 
         Row(
@@ -1066,7 +1708,7 @@ private fun PluginCard(
                             description = "Provider settings",
                             onClick = onOpenSettings,
                             busy = isSettingsLoading,
-                            tint = LilacText
+                            tint = colors.accent
                         )
                     }
                     Spacer(modifier = Modifier.weight(1f))
@@ -1090,7 +1732,7 @@ private fun PluginCard(
                             description = "Provider settings",
                             onClick = onOpenSettings,
                             busy = isSettingsLoading,
-                            tint = LilacText
+                            tint = colors.accent
                         )
                     }
                     Spacer(modifier = Modifier.weight(1f))
@@ -1129,7 +1771,7 @@ private fun AddRepoDialog(
     val colors = KestrelTheme.colors
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF2A2150),
+        containerColor = colors.surfaceLow,
         titleContentColor = colors.textPrimary,
         textContentColor = colors.textSecondary,
         shape = RoundedCornerShape(28.dp),
@@ -1205,7 +1847,7 @@ private fun NuvioSettingsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF2A2150),
+        containerColor = colors.surfaceLow,
         titleContentColor = colors.textPrimary,
         textContentColor = colors.textSecondary,
         shape = RoundedCornerShape(28.dp),
@@ -1303,7 +1945,7 @@ private fun StremioSettingsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF2A2150),
+        containerColor = colors.surfaceLow,
         titleContentColor = colors.textPrimary,
         textContentColor = colors.textSecondary,
         shape = RoundedCornerShape(28.dp),
@@ -1497,8 +2139,8 @@ private fun SettingsFieldsSection(
                             shape = RoundedCornerShape(16.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 disabledTextColor = colors.textPrimary,
-                                disabledBorderColor = Color.White.copy(alpha = 0.25f),
-                                disabledContainerColor = Color.White.copy(alpha = 0.06f)
+                                disabledBorderColor = colors.borderSubtle,
+                                disabledContainerColor = colors.surfaceHigh
                             )
                         )
                         Box(
@@ -1662,7 +2304,7 @@ private fun StremioWebConfigureDialog(
                 .fillMaxSize()
                 .padding(16.dp),
             shape = RoundedCornerShape(24.dp),
-            color = Color(0xFF191430)
+            color = colors.canvas
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 Row(
@@ -1839,11 +2481,11 @@ private fun extractConfiguredStremioManifestUrl(rawUrl: String): String? {
 
 @Composable
 private fun kestrelDialogFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = KestrelTheme.colors.accentAmber,
-    unfocusedBorderColor = Color.White.copy(alpha = 0.25f),
-    focusedContainerColor = Color.White.copy(alpha = 0.06f),
-    unfocusedContainerColor = Color.White.copy(alpha = 0.06f),
+    focusedBorderColor = KestrelTheme.colors.accent,
+    unfocusedBorderColor = KestrelTheme.colors.borderSubtle,
+    focusedContainerColor = KestrelTheme.colors.surfaceHigh,
+    unfocusedContainerColor = KestrelTheme.colors.surfaceHigh,
     focusedTextColor = KestrelTheme.colors.textPrimary,
     unfocusedTextColor = KestrelTheme.colors.textPrimary,
-    cursorColor = KestrelTheme.colors.accentAmber
+    cursorColor = KestrelTheme.colors.accent
 )

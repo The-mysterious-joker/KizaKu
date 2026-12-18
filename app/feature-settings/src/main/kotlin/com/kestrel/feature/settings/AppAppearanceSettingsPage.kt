@@ -68,9 +68,12 @@ import com.kestrel.core.designsystem.parseAccentHex
 import com.kestrel.core.preferences.KestrelAtelierStore
 import com.kestrel.domain.model.AnisuUiRedesignSettings
 import com.kestrel.domain.model.AppAppearanceSettings
+import com.kestrel.domain.model.AppThemeMode
+import com.kestrel.domain.model.ExtensionRepoDesignStyle
 import com.kestrel.feature.settings.atelier.PageStageControlsGroup
 import com.kestrel.domain.model.AppThemePreset
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
@@ -79,7 +82,10 @@ internal fun AppAppearancePage(
     onBack: () -> Unit,
     onSelectPreset: (AppThemePreset) -> Unit,
     onSaveCustomHex: (String) -> Unit,
-    onToggleAmoledBlack: (Boolean) -> Unit
+    onToggleAmoledBlack: (Boolean) -> Unit,
+    onSelectAppThemeMode: (AppThemeMode) -> Unit = {},
+    onSetUiScale: (Float) -> Unit = {},
+    onSelectExtensionRepoDesign: (ExtensionRepoDesignStyle) -> Unit = {}
 ) {
     val colors = KestrelTheme.colors
     val navClearance = kestrelNavClearance()
@@ -193,7 +199,7 @@ internal fun AppAppearancePage(
                                             .clip(CircleShape)
                                             .border(
                                                 width = if (isSelected) 2.5.dp else 1.dp,
-                                                color = if (isSelected) Color.White else colors.borderSubtle,
+                                                color = if (isSelected) (if (colors.isLightTheme) colors.textPrimary else Color.White) else colors.borderSubtle,
                                                 shape = CircleShape
                                             )
                                             .padding(4.dp)
@@ -211,7 +217,7 @@ internal fun AppAppearancePage(
                                             Icon(
                                                 imageVector = Icons.Outlined.Edit,
                                                 contentDescription = "Custom Color",
-                                                tint = Color.White,
+                                                tint = colors.textPrimary,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
@@ -222,6 +228,219 @@ internal fun AppAppearancePage(
                                         fontSize = 11.sp,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                         maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item(key = "appearance_base_theme_mode") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "THEME & BACKGROUND",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.1.sp,
+                    color = colors.textSecondary,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(colors.surfaceLow)
+                        .border(1.dp, colors.borderSubtle.copy(alpha = 0.65f), RoundedCornerShape(24.dp))
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Text(
+                        text = "Base App Theme",
+                        color = colors.textPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp
+                    )
+                    AppThemeMode.entries.chunked(2).forEach { rowModes ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            rowModes.forEach { mode ->
+                                val selected = settings.themeMode == mode
+                                val modeSwatch = when (mode) {
+                                    AppThemeMode.SYSTEM -> Color(0xFF64748B)
+                                    AppThemeMode.BLACK -> Color(0xFF09090B)
+                                    AppThemeMode.WHITE -> Color(0xFFF8FAFC)
+                                    AppThemeMode.PURPLE -> Color(0xFF8B5CF6)
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(if (selected) colors.accentDim else colors.surface)
+                                        .border(
+                                            width = if (selected) 1.5.dp else 1.dp,
+                                            color = if (selected) colors.accent else colors.borderSubtle,
+                                            shape = RoundedCornerShape(14.dp)
+                                        )
+                                        .clickable { onSelectAppThemeMode(mode) }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .clip(CircleShape)
+                                            .background(modeSwatch)
+                                            .border(1.dp, colors.borderStrong, CircleShape)
+                                    )
+                                    Text(
+                                        text = mode.displayName,
+                                        color = colors.textPrimary,
+                                        fontSize = 13.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Persistent Application UI Scale (85% - 120%)
+                    val currentUiScale = settings.appUiScale.coerceIn(0.85f, 1.20f)
+                    val uiScalePct = (currentUiScale * 100f).roundToInt()
+                    var scaleDraft by remember(currentUiScale) { mutableFloatStateOf(currentUiScale) }
+                    val draftPct = (scaleDraft * 100f).roundToInt()
+
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Application UI Scale",
+                                    color = colors.textPrimary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.sp
+                                )
+                                Text(
+                                    text = "Scale text, spacing and UI density cleanly across all screens ($uiScalePct%)",
+                                    color = colors.textSecondary,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            Text(
+                                text = "$draftPct%",
+                                color = colors.accent,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                        }
+                        Slider(
+                            value = scaleDraft,
+                            onValueChange = { raw ->
+                                val stepped = ((raw * 20f).roundToInt() / 20f).coerceIn(0.85f, 1.20f)
+                                scaleDraft = stepped
+                                onSetUiScale(stepped)
+                            },
+                            valueRange = 0.85f..1.20f,
+                            steps = 6,
+                            colors = SliderDefaults.colors(
+                                thumbColor = colors.accent,
+                                activeTrackColor = colors.accent,
+                                inactiveTrackColor = colors.surfaceHigh
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf("Compact" to 0.90f, "Default" to 1.00f, "Large" to 1.10f, "XL" to 1.20f).forEach { (label, targetScale) ->
+                                val isPresetSelected = abs(currentUiScale - targetScale) < 0.03f
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(CircleShape)
+                                        .background(if (isPresetSelected) colors.accentDim else colors.surface)
+                                        .border(
+                                            1.dp,
+                                            if (isPresetSelected) colors.accent else colors.borderSubtle,
+                                            CircleShape
+                                        )
+                                        .clickable {
+                                            scaleDraft = targetScale
+                                            onSetUiScale(targetScale)
+                                        }
+                                        .padding(vertical = 7.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (isPresetSelected) colors.textPrimary else colors.textSecondary,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (isPresetSelected) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Extension Repository Page Design Selector
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Extension Repository Page Design",
+                            color = colors.textPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp
+                        )
+                        Text(
+                            text = "Choose between Classic Hub or the monochrome single-accent Compact Hub layout",
+                            color = colors.textSecondary,
+                            fontSize = 12.sp
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            ExtensionRepoDesignStyle.entries.forEach { repoStyle ->
+                                val isStyleSelected = settings.extensionRepoDesign == repoStyle
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(if (isStyleSelected) colors.accentDim else colors.surface)
+                                        .border(
+                                            width = if (isStyleSelected) 1.5.dp else 1.dp,
+                                            color = if (isStyleSelected) colors.accent else colors.borderSubtle,
+                                            shape = RoundedCornerShape(14.dp)
+                                        )
+                                        .clickable { onSelectExtensionRepoDesign(repoStyle) }
+                                        .padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        text = repoStyle.displayName,
+                                        color = colors.textPrimary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = repoStyle.subtitle,
+                                        color = if (isStyleSelected) colors.accent else colors.textSecondary,
+                                        fontSize = 11.sp,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
@@ -483,8 +702,8 @@ private fun CustomColorPickerDialog(
                                 .clip(CircleShape)
                                 .background(dotColor)
                                 .then(
-                                    if (selected) Modifier.border(2.dp, Color.White, CircleShape)
-                                    else Modifier.border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
+                                    if (selected) Modifier.border(2.dp, colors.textPrimary, CircleShape)
+                                    else Modifier.border(1.dp, colors.borderStrong, CircleShape)
                                 )
                                 .clickable {
                                     val hsv = FloatArray(3)
@@ -667,7 +886,7 @@ private fun ColorSliderSection(
                 onValueChange = onValueChange,
                 valueRange = valueRange,
                 colors = SliderDefaults.colors(
-                    thumbColor = Color.White,
+                    thumbColor = if (colors.isLightTheme) colors.accent else Color.White,
                     activeTrackColor = Color.Transparent,
                     inactiveTrackColor = Color.Transparent
                 ),

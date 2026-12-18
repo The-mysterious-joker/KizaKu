@@ -86,6 +86,9 @@ fun AtelierConfigurableNavBar(
 ) {
     val atelier by KestrelAtelierStore.state.collectAsStateWithLifecycle()
     val dock = atelier.canvasDock
+    val themeColors = KestrelTheme.colors
+    val isLight = themeColors.isLightTheme
+    val barScale = dock.navBarScale.coerceIn(0.75f, 1.35f)
     val tabs = dock.visibleTabs.ifEmpty {
         listOf(
             AtelierNavTabId.HOME,
@@ -99,25 +102,26 @@ fun AtelierConfigurableNavBar(
     val onAccent = computeOnAccent(accent)
     val haptic = LocalHapticFeedback.current
 
-    // When using Aura Glass default preset, delegate to Kestrel's signature AnisuFloatingGlassNavBar
-    // with the live user-configured tab list so Kestrel's physics glass lens works identically!
+    // When using Aura Glass or Hikari preset with Aura Floating Glass engine, delegate seamlessly
+    // so both barScale, bottomMarginDp, and Hikari indicator style work cohesively.
     if (dock.navBarPreset == AtelierNavBarPreset.AURA_GLASS) {
         val mappedTabs = remember(tabs) {
             tabs.map { AnisuNavTab(route = it.name.lowercase(), label = it.displayLabel, icon = it.iconVector()) }
         }
         val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
-        Box(
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(bottom = (dock.navBottomMarginDp - 14).coerceAtLeast(0).dp)
-        ) {
+        val mergedNavSettings = settings.navBar.copy(
+            barScale = barScale,
+            bottomMarginDp = dock.navBottomMarginDp.coerceIn(0, 32),
+            opacityPercent = if (dock.translucentNav) settings.navBar.opacityPercent else 95
+        )
+        Box(modifier = modifier.fillMaxWidth()) {
             AnisuFloatingGlassNavBar(
                 tabs = mappedTabs,
                 selectedIndex = selectedIndex,
                 onSelectTab = { idx ->
                     tabs.getOrNull(idx)?.let(onSelectTab)
                 },
-                navSettings = if (dock.translucentNav) settings.navBar else settings.navBar.copy(opacityPercent = 95),
+                navSettings = mergedNavSettings,
                 blurSettings = settings.frostedBlur,
                 colorSwatch = settings.colorSwatch,
                 hidden = hidden,
@@ -127,11 +131,12 @@ fun AtelierConfigurableNavBar(
         return
     }
 
+    val isHikari = dock.navBarPreset == AtelierNavBarPreset.HIKARI
     val isEdgeDock = dock.navBarPreset == AtelierNavBarPreset.EDGE_DOCK
     val cornerDp = if (isEdgeDock) {
         0.dp
     } else {
-        (30f * dock.radiusMultiplier).coerceIn(14f, 38f).dp
+        (30f * dock.radiusMultiplier * barScale).coerceIn(14f, 38f).dp
     }
     val barAlpha = if (dock.translucentNav) {
         (settings.navBar.opacityPercent.coerceIn(55, 92) / 100f)
@@ -164,82 +169,119 @@ fun AtelierConfigurableNavBar(
             } else {
                 RoundedCornerShape(cornerDp)
             }
+            val barGradientColors = when {
+                isHikari -> listOf(
+                    Color(0xFF151924).copy(alpha = (barAlpha + 0.08f).coerceAtMost(0.96f)),
+                    Color(0xFF0B0E15).copy(alpha = (barAlpha + 0.12f).coerceAtMost(0.98f))
+                )
+                isLight -> listOf(
+                    themeColors.surfaceLow.copy(alpha = (barAlpha + 0.12f).coerceAtMost(0.98f)),
+                    themeColors.surface.copy(alpha = (barAlpha + 0.14f).coerceAtMost(0.98f))
+                )
+                else -> listOf(
+                    Color(0xFF171B24).copy(alpha = barAlpha),
+                    Color(0xFF0E1117).copy(alpha = (barAlpha + 0.08f).coerceAtMost(0.98f))
+                )
+            }
+            val borderColors = if (isLight && !isHikari) {
+                listOf(themeColors.borderStrong, themeColors.borderSubtle)
+            } else {
+                listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.06f))
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .shadow(if (isEdgeDock) 0.dp else 18.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
                     .clip(shape)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color(0xFF171B24).copy(alpha = barAlpha),
-                                Color(0xFF0E1117).copy(alpha = (barAlpha + 0.08f).coerceAtMost(0.98f))
-                            )
-                        )
-                    )
+                    .background(Brush.verticalGradient(colors = barGradientColors))
                     .border(
                         width = 1.dp,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.24f),
-                                Color.White.copy(alpha = 0.06f)
-                            )
-                        ),
+                        brush = Brush.verticalGradient(colors = borderColors),
                         shape = shape
                     )
-                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                    .padding(horizontal = (8f * barScale).dp, vertical = (7f * barScale).dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
                 val compactMode = tabs.size >= 6
+                val itemHeightDp = (44f * barScale).dp
+                val iconSizeDp = ((if (compactMode) 20f else 22f) * barScale).dp
                 tabs.forEach { tab ->
                     val isSelected = tab == selectedTab
                     val interaction = remember { MutableInteractionSource() }
-                    Row(
+                    Box(
                         modifier = Modifier
-                            .then(if (isSelected && !compactMode) Modifier else Modifier.weight(1f, fill = false))
-                            .height(44.dp)
-                            .animateContentSize(
-                                animationSpec = spring(
-                                    dampingRatio = 0.72f,
-                                    stiffness = Spring.StiffnessMediumLow
-                                )
-                            )
+                            .then(if (isSelected && !compactMode && dock.navBarPreset == AtelierNavBarPreset.DYNAMIC_CAPSULE) Modifier else Modifier.weight(1f))
+                            .height(itemHeightDp)
                             .clip(CircleShape)
-                            .background(if (isSelected) accent else Color.Transparent)
+                            .background(
+                                when {
+                                    isHikari && isSelected -> Color.White.copy(alpha = 0.10f)
+                                    isSelected -> accent
+                                    else -> Color.Transparent
+                                }
+                            )
                             .clickable(
                                 interactionSource = interaction,
                                 indication = null
                             ) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onSelectTab(tab)
-                            }
-                            .padding(
-                                horizontal = when {
-                                    isSelected && compactMode -> 11.dp
-                                    isSelected -> 16.dp
-                                    compactMode -> 9.dp
-                                    else -> 12.dp
-                                }
-                            ),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
+                            },
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = tab.iconVector(),
-                            contentDescription = tab.displayLabel,
-                            tint = if (isSelected) onAccent else Color.White.copy(alpha = 0.66f),
-                            modifier = Modifier.size(if (compactMode) 20.dp else 22.dp)
-                        )
-                        if (isSelected && dock.navBarPreset == AtelierNavBarPreset.DYNAMIC_CAPSULE) {
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = tab.displayLabel,
-                                color = onAccent,
-                                fontSize = if (compactMode) 11.5.sp else 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Clip
+                        Row(
+                            modifier = Modifier
+                                .animateContentSize(
+                                    animationSpec = spring(
+                                        dampingRatio = 0.72f,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                )
+                                .padding(
+                                    horizontal = when {
+                                        isSelected && compactMode -> (11f * barScale).dp
+                                        isSelected -> (14f * barScale).dp
+                                        compactMode -> (8f * barScale).dp
+                                        else -> (10f * barScale).dp
+                                    }
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = tab.iconVector(),
+                                contentDescription = tab.displayLabel,
+                                tint = when {
+                                    isHikari && isSelected -> Color.White
+                                    isHikari -> Color.White.copy(alpha = 0.56f)
+                                    isSelected -> onAccent
+                                    isLight -> themeColors.textSecondary
+                                    else -> Color.White.copy(alpha = 0.66f)
+                                },
+                                modifier = Modifier.size(iconSizeDp)
+                            )
+                            if (isSelected && dock.navBarPreset == AtelierNavBarPreset.DYNAMIC_CAPSULE) {
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = tab.displayLabel,
+                                    color = onAccent,
+                                    fontSize = ((if (compactMode) 11.5f else 13f) * barScale.coerceIn(0.85f, 1.15f)).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Clip
+                                )
+                            }
+                        }
+                        if (isHikari && isSelected) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(bottom = (3f * barScale).dp)
+                                    .width((24f * barScale).dp)
+                                    .height((3f * barScale.coerceIn(0.85f, 1.2f)).dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White)
                             )
                         }
                     }

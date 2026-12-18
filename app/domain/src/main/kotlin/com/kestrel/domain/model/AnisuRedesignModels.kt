@@ -153,6 +153,10 @@ data class AnisuNavBarSettings(
     val hideOnScrollDown: Boolean = true,
     /** Scales navigation bar height, padding & icons (0.75 = Compact .. 1.35 = Large). */
     val barScale: Float = 1.0f,
+    /** Vertical distance from bottom screen edge in dp (0 = flush bottom .. 32 = elevated). */
+    val bottomMarginDp: Int = 14,
+    /** Hikari-inspired bottom dock with integrated white indicator line. */
+    val hikariIndicatorStyle: Boolean = false,
     /** When true, renders the bold rounded-rectangle "Big Box" elastic sliding indicator. */
     val bigBoxSlidingIndicator: Boolean = true
 )
@@ -246,7 +250,17 @@ data class AnisuUiRedesignSettings(
     /** Scales Home Hero Header height (0.75f..1.35f). */
     val heroHeaderScale: Float = 1.0f,
     /** Extracts active Hero/Details poster color to smoothly tint Home & Details backgrounds. */
-    val dynamicPosterBackground: Boolean = true
+    val dynamicPosterBackground: Boolean = true,
+    /** Selects Phone home header design (Aura Classic / Spotlight / Showcase Card). */
+    val phoneHeaderStyle: PhoneHeaderStyle = PhoneHeaderStyle.AURA_CLASSIC,
+    /** Toggles poster titles across poster cards and grids. */
+    val showPosterTitles: Boolean = true,
+    /** Enables Hikari-inspired soft artwork perimeter glow around posters. */
+    val hikariPosterGlow: Boolean = false,
+    /** Selects Extensions repository design style. */
+    val extensionRepoDesign: ExtensionRepoDesignStyle = ExtensionRepoDesignStyle.COMPACT_HUB,
+    /** Global application UI scale factor (0.85f..1.20f). */
+    val appUiScale: Float = 1.0f
 )
 
 /**

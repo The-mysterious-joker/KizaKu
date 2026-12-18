@@ -103,9 +103,15 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.kestrel.core.designsystem.Cinematic3DPerspectiveCard
+import com.kestrel.core.designsystem.CinematicAnticipationText
+import com.kestrel.core.designsystem.CinematicCardPairSkeleton
+import com.kestrel.core.designsystem.CinematicGreenSpinner
 import com.kestrel.core.designsystem.KestrelTheme
 import com.kestrel.core.designsystem.LocalTvOpenSidebar
 import com.kestrel.core.designsystem.TvModalFocusScope
+import com.kestrel.core.designsystem.hikariPosterGlow
+import com.kestrel.core.designsystem.rememberHikariPosterGlowColor
 import com.kestrel.core.designsystem.rememberKestrelFling
 import com.kestrel.core.designsystem.rememberKestrelImageRequest
 import com.kestrel.core.designsystem.rememberKestrelTvImageRequest
@@ -736,10 +742,10 @@ internal fun TvTopProviderSelectorPill(
         )
 
         if (isLoading) {
-            CircularProgressIndicator(
-                color = if (focused) Color.Black else colors.accent,
+            CinematicGreenSpinner(
+                size = 12.dp,
                 strokeWidth = 2.dp,
-                modifier = Modifier.size(12.dp)
+                active = true
             )
         } else if (activeProvider == null && providerCount > 0) {
             Text(
@@ -1360,22 +1366,30 @@ private fun TvHomeModernSidebarLayout(
                             onInfoClick = { onOpenMedia(activeHeroMedia) }
                         )
                     } else if (state.isLoading) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 28.dp, vertical = 18.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 28.dp, vertical = 18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            CircularProgressIndicator(
-                                color = colors.accent,
-                                strokeWidth = 2.5.dp,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "Loading ${activeProvider?.name ?: "catalogs"}…",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.textSecondary
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                CinematicGreenSpinner(
+                                    size = 18.dp,
+                                    strokeWidth = 2.2.dp,
+                                    active = true
+                                )
+                                CinematicAnticipationText(
+                                    stages = listOf(
+                                        "Loading ${activeProvider?.name ?: "catalogs"}…",
+                                        "Fetching curated rows…",
+                                        "Almost ready…"
+                                    ),
+                                    active = true
+                                )
+                            }
                         }
                     }
                 }
@@ -2351,8 +2365,24 @@ private fun TvHomeGridDiscoveryLayout(
         }
 
         if ((state.isLoading || serviceLoading) && flatItems.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = colors.accent)
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
+            ) {
+                Cinematic3DPerspectiveCard(
+                    active = true,
+                    modifier = Modifier.widthIn(max = 520.dp)
+                ) {
+                    CinematicCardPairSkeleton(active = true)
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CinematicGreenSpinner(size = 20.dp, strokeWidth = 2.2.dp, active = true)
+                    CinematicAnticipationText(active = true)
+                }
             }
         } else if (flatItems.isEmpty() && selectedService != StreamingServiceFilter.ALL) {
             TvServiceStatus(title = selectedService.tvTitle(), loading = false, onRetry = null)
@@ -2605,10 +2635,10 @@ private fun TvServicePage(
                                     .padding(vertical = 18.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                CircularProgressIndicator(
-                                    color = colors.accent,
-                                    strokeWidth = 3.dp,
-                                    modifier = Modifier.size(26.dp)
+                                CinematicGreenSpinner(
+                                    size = 26.dp,
+                                    strokeWidth = 2.4.dp,
+                                    active = true
                                 )
                             }
                         }
@@ -2673,16 +2703,18 @@ private fun TvServiceStatus(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                CircularProgressIndicator(
-                    color = colors.accent,
-                    strokeWidth = 3.dp,
-                    modifier = Modifier.size(26.dp)
+                CinematicGreenSpinner(
+                    size = 22.dp,
+                    strokeWidth = 2.4.dp,
+                    active = true
                 )
-                Text(
-                    text = "Loading $title…",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.textPrimary
+                CinematicAnticipationText(
+                    stages = listOf(
+                        "Loading $title…",
+                        "Fetching stream metadata…",
+                        "Almost ready…"
+                    ),
+                    active = true
                 )
             }
         } else {
@@ -2833,6 +2865,7 @@ private fun TvMediaCard(
     onClick: () -> Unit
 ) {
     val colors = KestrelTheme.colors
+    val posterDisplay = KestrelTheme.posterDisplay
     val homeCustomize = LocalTvHomeCustomize.current
     val cornerRadius = homeCustomize.tvPosterCornerRadius.radiusDp.dp
     val showRatings = homeCustomize.tvShowOverallRatings
@@ -2846,6 +2879,11 @@ private fun TvMediaCard(
             val posterW = 138.dp * scale
             val posterH = 204.dp * scale
             val numGutter = (if (rankNumber >= 10) 50.dp else 36.dp) * scale
+            val glowColor by rememberHikariPosterGlowColor(
+                imageUrl = item.posterUrl,
+                enabled = posterDisplay.hikariGlow,
+                headers = item.posterHeaders
+            )
             val req = rememberKestrelTvImageRequest(
                 url = item.posterUrl,
                 headers = item.posterHeaders,
@@ -2868,7 +2906,7 @@ private fun TvMediaCard(
                         text = rankNumber.toString(),
                         fontSize = (if (rankNumber >= 10) 72f else 84f * scale.coerceAtMost(1.18f)).sp,
                         fontWeight = FontWeight.Black,
-                        color = Color.White.copy(alpha = if (focused) 0.96f else 0.72f),
+                        color = colors.textPrimary.copy(alpha = if (focused) 0.96f else 0.72f),
                         style = TextStyle(
                             shadow = Shadow(
                                 color = Color.Black.copy(alpha = 0.85f),
@@ -2887,12 +2925,17 @@ private fun TvMediaCard(
                             .align(Alignment.TopEnd)
                             .width(posterW)
                             .height(posterH)
+                            .hikariPosterGlow(
+                                glowColor = glowColor,
+                                cornerRadius = cornerRadius,
+                                enabled = posterDisplay.hikariGlow
+                            )
                             .onFocusChanged { focused = it.isFocused || it.hasFocus }
                             .tvFocusable(
                                 shape = RoundedCornerShape(cornerRadius),
                                 focusedScale = 1.05f,
-                                focusedBorderColor = Color.White,
-                                unfocusedBorderColor = Color.White.copy(alpha = if (depthEffect) 0.22f else 0.10f),
+                                focusedBorderColor = colors.textPrimary,
+                                unfocusedBorderColor = colors.borderSubtle,
                                 focusedBackground = colors.surfaceHigh,
                                 unfocusedBackground = colors.surfaceLow,
                                 focusRequester = focusRequester,
@@ -2934,25 +2977,27 @@ private fun TvMediaCard(
                     }
                 }
 
-                Column(
-                    modifier = Modifier.padding(start = numGutter),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = item.title,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = item.genres.take(2).joinToString(" & ").ifEmpty { item.tvTypeLabel() },
-                        fontSize = 11.sp,
-                        color = colors.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                if (posterDisplay.showTitles) {
+                    Column(
+                        modifier = Modifier.padding(start = numGutter),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = item.title,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = item.genres.take(2).joinToString(" & ").ifEmpty { item.tvTypeLabel() },
+                            fontSize = 11.sp,
+                            color = colors.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
             return
@@ -2993,6 +3038,11 @@ private fun TvMediaCard(
             fastScroll = fastScroll
         )
 
+        val glowColor by rememberHikariPosterGlowColor(
+            imageUrl = imageUrl,
+            enabled = posterDisplay.hikariGlow,
+            headers = item.posterHeaders
+        )
         Column(
             modifier = Modifier.width(cardWidth),
             verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -3012,13 +3062,18 @@ private fun TvMediaCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(cardHeight)
+                    .hikariPosterGlow(
+                        glowColor = glowColor,
+                        cornerRadius = cornerRadius,
+                        enabled = posterDisplay.hikariGlow
+                    )
                     .then(cardUpModifier)
                     .onFocusChanged { focused = it.isFocused || it.hasFocus }
                     .tvFocusable(
                         shape = RoundedCornerShape(cornerRadius),
                         focusedScale = 1.05f,
-                        focusedBorderColor = Color.White,
-                        unfocusedBorderColor = Color.White.copy(alpha = if (depthEffect) 0.22f else 0.08f),
+                        focusedBorderColor = colors.textPrimary,
+                        unfocusedBorderColor = colors.borderSubtle,
                         focusedBackground = colors.surfaceHigh,
                         unfocusedBackground = colors.surfaceLow,
                         focusRequester = focusRequester,
@@ -3112,112 +3167,112 @@ private fun TvMediaCard(
             }
 
             // Below artwork metadata + title layout matching the video reference
-            when (forcedVariant) {
-                TvHomeCardVariant.POSTER_RATED -> {
-                    // Row 1: `MOVIE` (left)  +  `2026` (right)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = item.tvTypeUpperLabel(),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.6.sp,
-                            color = colors.textSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        item.year?.let { y ->
+            if (posterDisplay.showTitles) {
+                when (forcedVariant) {
+                    TvHomeCardVariant.POSTER_RATED -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
-                                text = y.toString(),
+                                text = item.tvTypeUpperLabel(),
                                 fontSize = 10.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = colors.textSecondary,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                    // Row 2: Bold Title
-                    Text(
-                        text = item.title,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                TvHomeCardVariant.LANDSCAPE_PILL -> {
-                    Text(
-                        text = item.title,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    val subtitle = listOfNotNull(
-                        item.tvTypeLabel(),
-                        item.genres.firstOrNull(),
-                        item.year?.toString()
-                    ).joinToString(" • ")
-                    Text(
-                        text = subtitle,
-                        fontSize = 11.sp,
-                        color = colors.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                TvHomeCardVariant.LANDSCAPE_META -> {
-                    Text(
-                        text = item.title,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        if (showRatings) item.rating?.takeIf { it > 0.0 }?.let { r ->
-                            Icon(
-                                imageVector = Icons.Filled.Star,
-                                contentDescription = null,
-                                tint = Color(0xFFFBBF24),
-                                modifier = Modifier.size(11.dp)
-                            )
-                            Text(
-                                text = String.format(Locale.US, "%.1f", r),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.textPrimary
-                            )
-                        }
-                        val rest = listOfNotNull(
-                            item.year?.toString(),
-                            item.genres.take(2).joinToString(", ").takeIf { it.isNotEmpty() }
-                                ?: item.tvTypeLabel()
-                        ).joinToString(" • ")
-                        if (rest.isNotEmpty()) {
-                            Text(
-                                text = if (showRatings && item.rating != null && item.rating!! > 0.0) "• $rest" else rest,
-                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.6.sp,
                                 color = colors.textSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            item.year?.let { y ->
+                                Text(
+                                    text = y.toString(),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = colors.textSecondary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        Text(
+                            text = item.title,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    TvHomeCardVariant.LANDSCAPE_PILL -> {
+                        Text(
+                            text = item.title,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val subtitle = listOfNotNull(
+                            item.tvTypeLabel(),
+                            item.genres.firstOrNull(),
+                            item.year?.toString()
+                        ).joinToString(" • ")
+                        Text(
+                            text = subtitle,
+                            fontSize = 11.sp,
+                            color = colors.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    TvHomeCardVariant.LANDSCAPE_META -> {
+                        Text(
+                            text = item.title,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (showRatings) item.rating?.takeIf { it > 0.0 }?.let { r ->
+                                Icon(
+                                    imageVector = Icons.Filled.Star,
+                                    contentDescription = null,
+                                    tint = Color(0xFFFBBF24),
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Text(
+                                    text = String.format(Locale.US, "%.1f", r),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.textPrimary
+                                )
+                            }
+                            val rest = listOfNotNull(
+                                item.year?.toString(),
+                                item.genres.take(2).joinToString(", ").takeIf { it.isNotEmpty() }
+                                    ?: item.tvTypeLabel()
+                            ).joinToString(" • ")
+                            if (rest.isNotEmpty()) {
+                                Text(
+                                    text = if (showRatings && item.rating != null && item.rating!! > 0.0) "• $rest" else rest,
+                                    fontSize = 11.sp,
+                                    color = colors.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
-                }
 
-                TvHomeCardVariant.POSTER_RANKED -> Unit
+                    TvHomeCardVariant.POSTER_RANKED -> Unit
+                }
             }
         }
         return
@@ -3245,6 +3300,11 @@ private fun TvMediaCard(
         fastScroll = fastScroll
     )
 
+    val legacyGlowColor by rememberHikariPosterGlowColor(
+        imageUrl = imgUrl,
+        enabled = posterDisplay.hikariGlow,
+        headers = item.posterHeaders
+    )
     Column(
         modifier = Modifier.width(cardWidth),
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -3253,12 +3313,17 @@ private fun TvMediaCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(cardHeight)
+                .hikariPosterGlow(
+                    glowColor = legacyGlowColor,
+                    cornerRadius = cornerRadius,
+                    enabled = posterDisplay.hikariGlow
+                )
                 .onFocusChanged { focused = it.isFocused || it.hasFocus }
                 .tvFocusable(
                     shape = RoundedCornerShape(cornerRadius),
                     focusedScale = 1.04f,
-                    focusedBorderColor = Color.White,
-                    unfocusedBorderColor = Color.White.copy(alpha = if (depthEffect) 0.22f else 0.08f),
+                    focusedBorderColor = colors.textPrimary,
+                    unfocusedBorderColor = colors.borderSubtle,
                     focusedBackground = colors.surfaceHigh,
                     unfocusedBackground = colors.surfaceLow,
                     focusRequester = focusRequester,
@@ -3286,7 +3351,7 @@ private fun TvMediaCard(
                         )
                     )
             )
-            if (isLandscape || (expandOnFocus && focused)) {
+            if (posterDisplay.showTitles && (isLandscape || (expandOnFocus && focused))) {
                 Text(
                     text = item.title,
                     fontSize = 14.sp,
@@ -3308,7 +3373,7 @@ private fun TvMediaCard(
                 )
             }
         }
-        if (!isLandscape && !(expandOnFocus && focused)) {
+        if (posterDisplay.showTitles && !isLandscape && !(expandOnFocus && focused)) {
             Text(
                 text = item.title,
                 fontSize = 13.sp,
@@ -3420,6 +3485,11 @@ private fun TvLibraryContinueRow(
                     ?.takeIf { it.isNotEmpty() && it.length <= 12 }
                 val cornerPill = epShortTag ?: remLabel ?: entry.type.tvTypeLabel()
 
+                val posterDisplay = KestrelTheme.posterDisplay
+                val cwGlowColor by rememberHikariPosterGlowColor(
+                    imageUrl = entry.posterUrl,
+                    enabled = posterDisplay.hikariGlow
+                )
                 Column(
                     modifier = Modifier.width(cwWidth),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -3428,11 +3498,16 @@ private fun TvLibraryContinueRow(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(cwHeight)
+                            .hikariPosterGlow(
+                                glowColor = cwGlowColor,
+                                cornerRadius = cwCorner,
+                                enabled = posterDisplay.hikariGlow
+                            )
                             .tvFocusable(
                                 shape = RoundedCornerShape(cwCorner),
                                 focusedScale = 1.05f,
-                                focusedBorderColor = Color.White,
-                                unfocusedBorderColor = Color.White.copy(alpha = 0.12f),
+                                focusedBorderColor = colors.textPrimary,
+                                unfocusedBorderColor = colors.borderSubtle,
                                 focusedBackground = colors.surfaceHigh,
                                 unfocusedBackground = colors.surfaceLow,
                                 onFocused = { onFocusEntry(entry) },
@@ -3507,25 +3582,27 @@ private fun TvLibraryContinueRow(
                         }
                     }
 
-                    Text(
-                        text = entry.title,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    val belowSub = listOfNotNull(
-                        entry.lastEpisodeLabel?.trim()?.takeIf { it.isNotEmpty() },
-                        remLabel
-                    ).joinToString(" • ").ifEmpty { entry.type.tvTypeLabel() }
-                    Text(
-                        text = belowSub,
-                        fontSize = 11.sp,
-                        color = colors.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (posterDisplay.showTitles) {
+                        Text(
+                            text = entry.title,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val belowSub = listOfNotNull(
+                            entry.lastEpisodeLabel?.trim()?.takeIf { it.isNotEmpty() },
+                            remLabel
+                        ).joinToString(" • ").ifEmpty { entry.type.tvTypeLabel() }
+                        Text(
+                            text = belowSub,
+                            fontSize = 11.sp,
+                            color = colors.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

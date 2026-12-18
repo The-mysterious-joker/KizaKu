@@ -100,10 +100,14 @@ fun KestrelThemeSwitch(
     modifier: Modifier = Modifier
 ) {
     val style = rememberAuraResolvedStyle()
+    val themeColors = KestrelTheme.colors
     val accent = style.accent
     val onAccent = style.onAccent
+    val inactiveTrack = if (themeColors.isLightTheme) themeColors.surfaceHigh else Color.White.copy(alpha = 0.14f)
+    val inactiveBorder = if (themeColors.isLightTheme) themeColors.borderStrong else Color.White.copy(alpha = 0.16f)
+    val inactiveThumb = if (themeColors.isLightTheme) themeColors.surfaceLow else Color.White
     val trackColor by animateColorAsState(
-        targetValue = if (checked) accent else Color.White.copy(alpha = 0.14f),
+        targetValue = if (checked) accent else inactiveTrack,
         animationSpec = tween(220),
         label = "switchTrack"
     )
@@ -117,7 +121,7 @@ fun KestrelThemeSwitch(
             .background(trackColor)
             .border(
                 width = 1.dp,
-                color = if (checked) accent.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.16f),
+                color = if (checked) accent.copy(alpha = 0.7f) else inactiveBorder,
                 shape = CircleShape
             )
             .clickable { onCheckedChange(!checked) }
@@ -129,7 +133,7 @@ fun KestrelThemeSwitch(
                 .offset(x = thumbOffset)
                 .size(24.dp)
                 .clip(CircleShape)
-                .background(if (checked) onAccent else Color.White),
+                .background(if (checked) onAccent else inactiveThumb),
             contentAlignment = Alignment.Center
         ) {
             if (checked) {
@@ -151,8 +155,10 @@ fun KestrelThemeCheckbox(
     modifier: Modifier = Modifier
 ) {
     val style = rememberAuraResolvedStyle()
+    val themeColors = KestrelTheme.colors
     val accent = style.accent
     val onAccent = style.onAccent
+    val uncheckedBorder = if (themeColors.isLightTheme) themeColors.borderStrong else Color.White.copy(alpha = 0.35f)
 
     Box(
         modifier = modifier
@@ -161,7 +167,7 @@ fun KestrelThemeCheckbox(
             .background(if (checked) accent else Color.Transparent)
             .border(
                 width = 1.5.dp,
-                color = if (checked) accent else Color.White.copy(alpha = 0.35f),
+                color = if (checked) accent else uncheckedBorder,
                 shape = RoundedCornerShape(6.dp)
             )
             .clickable { onToggle() },
@@ -180,20 +186,22 @@ fun KestrelThemeCheckbox(
 
 @Composable
 fun kestrelThemeSliderColors() = with(rememberAuraResolvedStyle()) {
+    val themeColors = KestrelTheme.colors
     SliderDefaults.colors(
         thumbColor = accent,
         activeTrackColor = accent,
-        inactiveTrackColor = Color.White.copy(alpha = 0.16f)
+        inactiveTrackColor = if (themeColors.isLightTheme) themeColors.surfaceHigh else Color.White.copy(alpha = 0.16f)
     )
 }
 
 @Composable
 fun kestrelThemeSwitchColors() = with(rememberAuraResolvedStyle()) {
+    val themeColors = KestrelTheme.colors
     SwitchDefaults.colors(
         checkedThumbColor = onAccent,
         checkedTrackColor = accent,
-        uncheckedThumbColor = Color.White,
-        uncheckedTrackColor = Color.White.copy(alpha = 0.14f),
-        uncheckedBorderColor = Color.White.copy(alpha = 0.22f)
+        uncheckedThumbColor = if (themeColors.isLightTheme) themeColors.textSecondary else Color.White,
+        uncheckedTrackColor = if (themeColors.isLightTheme) themeColors.surfaceHigh else Color.White.copy(alpha = 0.14f),
+        uncheckedBorderColor = if (themeColors.isLightTheme) themeColors.borderStrong else Color.White.copy(alpha = 0.22f)
     )
 }

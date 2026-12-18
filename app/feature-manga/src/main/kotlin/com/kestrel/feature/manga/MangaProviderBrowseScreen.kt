@@ -59,8 +59,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import coil3.compose.SubcomposeAsyncImage
 import coil3.compose.SubcomposeAsyncImageContent
+import com.kestrel.core.designsystem.CinematicContentReveal
+import com.kestrel.core.designsystem.CinematicLoadingOverlay
 import com.kestrel.core.designsystem.EmptyStateView
 import com.kestrel.core.designsystem.GlassSearchField
+import com.kestrel.core.designsystem.KestrelTheme
+import com.kestrel.core.designsystem.hikariPosterGlow
+import com.kestrel.core.designsystem.rememberHikariPosterGlowColor
 import com.kestrel.core.designsystem.rememberKestrelFling
 import com.kestrel.core.designsystem.rememberKestrelImageRequest
 import com.kestrel.domain.model.MangaBrowseMode
@@ -361,56 +366,68 @@ fun MangaProviderBrowseScreen(
             )
         }
 
-        // Content listing: Loading / Error / Empty / 3-column grid
-        Box(
+        // Content listing: Cinematic 3D Anticipation Loading -> Error / Empty / 3-column grid
+        CinematicContentReveal(
+            isLoading = state.isLoading,
+            stages = listOf(
+                "Connecting to ${state.sourceName}...",
+                "Loading ${activeTitle.lowercase(Locale.US)} titles...",
+                "Syncing cover artwork..."
+            ),
+            loadingContent = {
+                CinematicLoadingOverlay(
+                    stages = listOf(
+                        "Connecting to ${state.sourceName}...",
+                        "Loading ${activeTitle.lowercase(Locale.US)} titles...",
+                        "Syncing cover artwork..."
+                    ),
+                    active = state.isLoading
+                )
+            },
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
         ) {
-            when {
-                state.isLoading -> {
-                    CircularProgressIndicator(
-                        color = colors.accent,
-                        modifier = Modifier.align(Alignment.Center)
-                    )
-                }
-                state.error != null && state.items.isEmpty() -> {
-                    EmptyStateView(
-                        icon = Icons.Outlined.ErrorOutline,
-                        title = "Failed to load ${state.sourceName}",
-                        description = state.error.orEmpty(),
-                        actionLabel = "Retry",
-                        onAction = viewModel::loadCatalog
-                    )
-                }
-                state.items.isEmpty() -> {
-                    EmptyStateView(
-                        icon = Icons.Outlined.AutoStories,
-                        title = "No titles found",
-                        description = if (state.query.isNotBlank()) {
-                            "No matches for \"${state.query}\" on ${state.sourceName}."
-                        } else {
-                            "${state.sourceName} returned no titles for $activeTitle."
-                        },
-                        actionLabel = "Retry",
-                        onAction = viewModel::loadCatalog
-                    )
-                }
-                else -> {
-                    ProviderMangaGrid(
-                        items = state.items,
-                        hasNextPage = state.hasNextPage,
-                        isLoadingMore = state.isLoadingMore,
-                        accent = colors.accent,
-                        surface = colors.surfaceLow,
-                        border = colors.borderSubtle,
-                        textPrimary = colors.textPrimary,
-                        textMuted = colors.textMuted,
-                        onLoadMore = viewModel::loadNextPage,
-                        onOpenItem = { item ->
-                            if (state.isNovel) onOpenNovel(item) else onOpenManga(item)
-                        }
-                    )
+            Box(modifier = Modifier.fillMaxSize()) {
+                when {
+                    state.error != null && state.items.isEmpty() -> {
+                        EmptyStateView(
+                            icon = Icons.Outlined.ErrorOutline,
+                            title = "Failed to load ${state.sourceName}",
+                            description = state.error.orEmpty(),
+                            actionLabel = "Retry",
+                            onAction = viewModel::loadCatalog
+                        )
+                    }
+                    state.items.isEmpty() -> {
+                        EmptyStateView(
+                            icon = Icons.Outlined.AutoStories,
+                            title = "No titles found",
+                            description = if (state.query.isNotBlank()) {
+                                "No matches for \"${state.query}\" on ${state.sourceName}."
+                            } else {
+                                "${state.sourceName} returned no titles for $activeTitle."
+                            },
+                            actionLabel = "Retry",
+                            onAction = viewModel::loadCatalog
+                        )
+                    }
+                    else -> {
+                        ProviderMangaGrid(
+                            items = state.items,
+                            hasNextPage = state.hasNextPage,
+                            isLoadingMore = state.isLoadingMore,
+                            accent = colors.accent,
+                            surface = colors.surfaceLow,
+                            border = colors.borderSubtle,
+                            textPrimary = colors.textPrimary,
+                            textMuted = colors.textMuted,
+                            onLoadMore = viewModel::loadNextPage,
+                            onOpenItem = { item ->
+                                if (state.isNovel) onOpenNovel(item) else onOpenManga(item)
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -461,6 +478,7 @@ private fun ProviderMangaGrid(
 ) {
     val gridState = rememberLazyGridState()
     val distinctItems = remember(items) { items.distinctBy { it.id } }
+    val posterDisplay = KestrelTheme.posterDisplay
 
     LaunchedEffect(gridState, distinctItems.size, hasNextPage, isLoadingMore) {
         snapshotFlow {
@@ -486,6 +504,11 @@ private fun ProviderMangaGrid(
         modifier = Modifier.fillMaxSize()
     ) {
         items(distinctItems, key = { it.id }) { item ->
+            val glowColor by rememberHikariPosterGlowColor(
+                imageUrl = item.coverUrl,
+                enabled = posterDisplay.hikariGlow,
+                headers = item.coverHeaders
+            )
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -496,9 +519,18 @@ private fun ProviderMangaGrid(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(0.68f)
+                        .hikariPosterGlow(
+                            glowColor = glowColor,
+                            cornerRadius = 12.dp,
+                            enabled = posterDisplay.hikariGlow
+                        )
                         .clip(RoundedCornerShape(12.dp))
                         .background(surface)
-                        .border(1.dp, border, RoundedCornerShape(12.dp))
+                        .border(
+                            1.dp,
+                            if (posterDisplay.hikariGlow) glowColor.copy(alpha = 0.55f) else border,
+                            RoundedCornerShape(12.dp)
+                        )
                 ) {
                     val req = rememberKestrelImageRequest(
                         url = item.coverUrl,
@@ -555,15 +587,17 @@ private fun ProviderMangaGrid(
                     }
                 }
 
-                Text(
-                    text = item.title,
-                    color = textPrimary,
-                    fontSize = 12.5.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (posterDisplay.showTitles) {
+                    Text(
+                        text = item.title,
+                        color = textPrimary,
+                        fontSize = 12.5.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
 

@@ -17,6 +17,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -24,6 +25,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.core.content.ContextCompat
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.Lifecycle
@@ -33,6 +36,7 @@ import com.hikari.app.HikariApp
 import com.kestrel.app.navigation.KestrelAppShell
 import com.kestrel.app.ui.FirstLaunchDisclaimerDialog
 import com.kestrel.core.designsystem.KestrelImageLoading
+import com.kestrel.core.designsystem.KestrelPosterDisplayPrefs
 import com.kestrel.core.designsystem.KestrelTheme
 import com.kestrel.core.designsystem.TvDisplayPerformanceController
 import com.kestrel.core.designsystem.kestrelColorTokensFor
@@ -40,6 +44,7 @@ import com.kestrel.core.designsystem.kestrelTypographyFor
 import com.kestrel.core.designsystem.liquidGlassTokensFor
 import com.kestrel.core.designsystem.rememberIsTvLayout
 import com.kestrel.core.network.KestrelNetShieldRuntime
+import com.kestrel.core.preferences.KestrelAtelierStore
 import com.kestrel.core.preferences.KestrelSystemDeckStore
 import com.kestrel.core.ui.KestrelLiveEffectsOverlay
 import com.kestrel.core.ui.resolveKestrelChromaTokens
@@ -170,41 +175,60 @@ class MainActivity : com.hikari.app.MainActivity() {
                 }
             }
 
+            val atelierState by KestrelAtelierStore.state.collectAsState()
+            val posterDisplayPrefs = remember(customize.showPosterTitles, customize.hikariPosterGlow, atelierState.posterShowcase) {
+                KestrelPosterDisplayPrefs(
+                    showTitles = customize.showPosterTitles && atelierState.posterShowcase.showPosterTitles,
+                    hikariGlow = customize.hikariPosterGlow || atelierState.posterShowcase.hikariPosterGlow
+                )
+            }
+            val baseDensity = LocalDensity.current
+            val effectiveUiScale = appearance.appUiScale.coerceIn(0.85f, 1.20f)
+            val scaledDensity = remember(baseDensity, effectiveUiScale) {
+                Density(
+                    density = baseDensity.density * effectiveUiScale,
+                    fontScale = baseDensity.fontScale
+                )
+            }
+
             KestrelTheme(
                 colors = themeColors,
                 typography = themeTypography,
                 liquidGlass = liquidGlass,
-                plugState = phonePlugState
+                plugState = phonePlugState,
+                posterDisplay = posterDisplayPrefs
             ) {
-                val disclaimerAccepted by appPreferences.disclaimerAccepted.collectAsState(initial = true)
-                val scope = rememberCoroutineScope()
+                CompositionLocalProvider(LocalDensity provides scaledDensity) {
+                    val disclaimerAccepted by appPreferences.disclaimerAccepted.collectAsState(initial = true)
+                    val scope = rememberCoroutineScope()
 
-                LaunchedEffect(disclaimerAccepted, isTvLayout) {
-                    if (disclaimerAccepted && !isTvLayout && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        val granted = ContextCompat.checkSelfPermission(
-                            this@MainActivity,
-                            Manifest.permission.POST_NOTIFICATIONS
-                        ) == PackageManager.PERMISSION_GRANTED
-                        if (!granted && !appPreferences.hasPromptedNotificationPermission()) {
-                            appPreferences.markNotificationPermissionPermissionPromptedSafe()
-                            notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    LaunchedEffect(disclaimerAccepted, isTvLayout) {
+                        if (disclaimerAccepted && !isTvLayout && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            val granted = ContextCompat.checkSelfPermission(
+                                this@MainActivity,
+                                Manifest.permission.POST_NOTIFICATIONS
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (!granted && !appPreferences.hasPromptedNotificationPermission()) {
+                                appPreferences.markNotificationPermissionPermissionPromptedSafe()
+                                notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
                         }
                     }
-                }
-                KestrelLiveEffectsOverlay {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        val pendingTarget by deepLinkTargetState
-                        KestrelAppShell(
-                            initialCustomize = initialCustomize,
-                            pendingNavTarget = pendingTarget,
-                            onConsumeNavTarget = { deepLinkTargetState.value = null }
-                        )
-                        if (!disclaimerAccepted) {
-                            FirstLaunchDisclaimerDialog(
-                                onAccept = {
-                                    scope.launch { appPreferences.acceptDisclaimer() }
-                                }
+                    KestrelLiveEffectsOverlay {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            val pendingTarget by deepLinkTargetState
+                            KestrelAppShell(
+                                initialCustomize = initialCustomize,
+                                pendingNavTarget = pendingTarget,
+                                onConsumeNavTarget = { deepLinkTargetState.value = null }
                             )
+                            if (!disclaimerAccepted) {
+                                FirstLaunchDisclaimerDialog(
+                                    onAccept = {
+                                        scope.launch { appPreferences.acceptDisclaimer() }
+                                    }
+                                )
+                            }
                         }
                     }
                 }

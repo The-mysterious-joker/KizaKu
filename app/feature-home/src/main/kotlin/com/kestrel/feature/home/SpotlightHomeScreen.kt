@@ -79,8 +79,10 @@ import com.kestrel.core.designsystem.POSTER_REQUEST_HEIGHT
 import com.kestrel.core.designsystem.POSTER_REQUEST_WIDTH
 import com.kestrel.core.designsystem.PosterSkeletonRows
 import com.kestrel.core.designsystem.WithoutPlatformOverscroll
+import com.kestrel.core.designsystem.hikariPosterGlow
 import com.kestrel.core.designsystem.kestrelNavClearance
 import com.kestrel.core.designsystem.posterReveal
+import com.kestrel.core.designsystem.rememberHikariPosterGlowColor
 import com.kestrel.core.designsystem.rememberKestrelFling
 import com.kestrel.core.designsystem.rememberDynamicBackdropColor
 import com.kestrel.core.designsystem.rememberKestrelFadeRequest
@@ -346,6 +348,11 @@ fun SpotlightHomeScreen(
                                     width = if (useHighlighted) 760 else 540,
                                     height = if (useHighlighted) 570 else 810
                                 )
+                                val spotlightGlow by rememberHikariPosterGlowColor(
+                                    imageUrl = artworkUrl,
+                                    enabled = KestrelTheme.posterDisplay.hikariGlow,
+                                    headers = item.posterHeaders
+                                )
                                 Box(
                                     modifier = Modifier
                                         .width(cardWidth)
@@ -359,6 +366,11 @@ fun SpotlightHomeScreen(
                                             alpha = lerp(1f, if (useHighlighted) 0.52f else 0.58f, pageOffset)
                                             translationY = lerp(0f, 10.dp.toPx(), pageOffset)
                                         }
+                                        .hikariPosterGlow(
+                                            glowColor = spotlightGlow,
+                                            cornerRadius = 24.dp,
+                                            enabled = KestrelTheme.posterDisplay.hikariGlow
+                                        )
                                         .clip(SpotlightPosterShape)
                                         .background(colors.surfaceLow)
                                         .border(
@@ -491,7 +503,7 @@ fun SpotlightHomeScreen(
                     }
                 } else if (state.isLoading && rows.isEmpty()) {
                     item(key = "spotlight_skeleton") {
-                        PosterSkeletonRows(rowCount = 3)
+                        PosterSkeletonRows(rowCount = 3, useCinematicPair = true)
                     }
                 } else if (rows.isEmpty()) {
                     item(key = "spotlight_empty") {
@@ -633,6 +645,12 @@ private fun SpotlightPosterCard(
     rowState: LazyListState? = null
 ) {
     val colors = KestrelTheme.colors
+    val posterDisplay = KestrelTheme.posterDisplay
+    val glowColor by rememberHikariPosterGlowColor(
+        imageUrl = item.posterUrl,
+        enabled = posterDisplay.hikariGlow,
+        headers = item.posterHeaders
+    )
     val request = rememberKestrelFadeRequest(
         url = item.posterUrl,
         headers = item.posterHeaders,
@@ -653,6 +671,11 @@ private fun SpotlightPosterCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
+                .hikariPosterGlow(
+                    glowColor = glowColor,
+                    cornerRadius = 16.dp,
+                    enabled = posterDisplay.hikariGlow
+                )
                 .clip(CatalogPosterShape)
                 .background(colors.surfaceLow)
                 .border(
@@ -694,15 +717,17 @@ private fun SpotlightPosterCard(
                 }
             }
         }
-        Text(
-            text = item.title,
-            color = colors.textPrimary,
-            fontSize = 12.5.sp,
-            lineHeight = 15.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
+        if (posterDisplay.showTitles) {
+            Text(
+                text = item.title,
+                color = colors.textPrimary,
+                fontSize = 12.5.sp,
+                lineHeight = 15.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 

@@ -24,6 +24,25 @@ enum class DetailPageStyle(
 }
 
 @Serializable
+enum class PhoneHeaderStyle(
+    val displayName: String,
+    val subtitle: String
+) {
+    AURA_CLASSIC("Aura Classic", "Full-bleed hero backdrop with centered title logo & metadata"),
+    SPOTLIGHT("Spotlight", "Centered floating poster carousel with peeking neighbor cards"),
+    SHIOPA_SHOWCASE("Showcase Card", "Rounded featured showcase card with category pills & dual action pills")
+}
+
+@Serializable
+enum class ExtensionRepoDesignStyle(
+    val displayName: String,
+    val subtitle: String
+) {
+    CLASSIC("Classic Hub", "Detailed expandable repository manager & card stack"),
+    COMPACT_HUB("Compact Hub", "Unified source tiles, quick counters & categorized 2-column engine grid")
+}
+
+@Serializable
 enum class AppThemeMode(
     val displayName: String,
     val subtitle: String
@@ -136,6 +155,10 @@ enum class TvHomeHeaderStyle(
     AMBIENT_GLASS_STAGE(
         "Ambient Glass Stage",
         "Edge-to-edge cinema banner with a floating frosted-glass bottom action dock"
+    ),
+    SHIOPA_SHOWCASE(
+        "Showcase Hero",
+        "Rounded showcase frame with category pills, metadata row & dual CTAs"
     );
 
     val isGalleryHeader: Boolean
@@ -330,7 +353,9 @@ data class AppAppearanceSettings(
     val customAccentHex: String = "#EC2E47",
     val amoledBlack: Boolean = true,
     val tvAppFont: TvAppFont = TvAppFont.INTER,
-    val tvAppLanguage: TvAppLanguage = TvAppLanguage.SYSTEM
+    val tvAppLanguage: TvAppLanguage = TvAppLanguage.SYSTEM,
+    val appUiScale: Float = 1.0f,
+    val extensionRepoDesign: ExtensionRepoDesignStyle = ExtensionRepoDesignStyle.COMPACT_HUB
 )
 
 @Serializable
@@ -432,6 +457,11 @@ data class AppCustomizeSettings(
     val tvPlaybackStatsOverlay: Boolean = false,
     val navBarStyle: NavBarStyleMode = NavBarStyleMode.ADAPTIVE,
     val navBarGlassGlow: Boolean = true,
+    val navBottomMarginDp: Int = 14,
+    val navBarScale: Float = 1.0f,
+    val phoneHeaderStyle: PhoneHeaderStyle = PhoneHeaderStyle.AURA_CLASSIC,
+    val showPosterTitles: Boolean = true,
+    val hikariPosterGlow: Boolean = false,
     val liquidGlassUiEnabled: Boolean = false,
     val liquidGlassBlurPercent: Int = 55,
     val studio: AppUiStudioSettings = AppUiStudioSettings(),
@@ -447,6 +477,7 @@ enum class NavBarStyleMode(
     ALWAYS_EXPANDED("Always Expanded", "Liquid glass dock always expanded"),
     ALWAYS_COMPACT("Always Compact", "Compact floating icon-only glass pill"),
     CLASSIC("Classic", "Full-width classic bottom navigation"),
+    HIKARI("Hikari", "Bottom-anchored Hikari dock with integrated white indicator line"),
     DARK_NEON_LENS("Dark Neon Lens", "Sliding translucent lens with glowing neon rim"),
     BOUNCE("Bounce", "Spring-elevated glowing active orb above dark pill"),
     NEON_WAVE("Neon Wave", "Animated glowing Bezier crest above active tab"),
@@ -457,7 +488,8 @@ enum class NavBarStyleMode(
         get() = this == ADAPTIVE || this == ALWAYS_EXPANDED || this == ALWAYS_COMPACT
 
     val isStyledDesign: Boolean
-        get() = this == DARK_NEON_LENS ||
+        get() = this == HIKARI ||
+            this == DARK_NEON_LENS ||
             this == BOUNCE ||
             this == NEON_WAVE ||
             this == SPOTLIGHT ||

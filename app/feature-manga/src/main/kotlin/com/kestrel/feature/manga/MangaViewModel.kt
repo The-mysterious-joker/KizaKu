@@ -38,7 +38,7 @@ data class MangaBrowseUiState(
     val libraryEntries: List<MangaProgressInfo> = emptyList(),
     val currentPage: Int = 1,
     val hasNextPage: Boolean = false,
-    val isLoading: Boolean = true,
+    val isLoading: Boolean = false,
     val isLoadingMore: Boolean = false,
     val error: String? = null
 )
@@ -78,13 +78,7 @@ class MangaViewModel @Inject constructor(
                         !isTrackerOnly &&
                         (ext.sources.isEmpty() || ext.sources.any { !it.isVideo })
                 }
-                val newIds = installedManga.map { it.id }.toSet()
-                val shouldReload = previousIds != null && previousIds != newIds
-                previousIds = newIds
                 _uiState.update { it.copy(installedExtensions = installedManga) }
-                if (shouldReload) {
-                    loadCatalog()
-                }
             }
         }
         viewModelScope.launch {
@@ -105,7 +99,6 @@ class MangaViewModel @Inject constructor(
                 _uiState.update { it.copy(libraryEntries = mangaOnlyEntries) }
             }
         }
-        loadCatalog()
     }
 
     fun onQueryChanged(q: String) {

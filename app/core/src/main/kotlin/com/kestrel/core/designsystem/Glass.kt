@@ -131,9 +131,17 @@ fun Modifier.glassPanel(
             elevated = rimAlpha >= 0.7f
         )
     }
-    val frostedBase = remember(tint) {
-        if (tint.alpha < 0.28f) Color(0xA610131A) else Color.Transparent
+    val colors = KestrelTheme.colors
+    val isLight = colors.isLightTheme
+    val frostedBase = remember(tint, isLight, colors.surfaceLow) {
+        if (tint.alpha < 0.28f) {
+            if (isLight) colors.surfaceLow.copy(alpha = 0.94f) else Color(0xA610131A)
+        } else {
+            Color.Transparent
+        }
     }
+    val effectiveRim = if (isLight && rimColor == Color.White) colors.borderStrong else rimColor
+    val effectiveRimAlpha = if (isLight && rimColor == Color.White) 0.72f else rimAlpha
     return this.drawWithCache {
         val w = size.width
         val h = size.height
@@ -141,8 +149,12 @@ fun Modifier.glassPanel(
         val r = min(cornerRadius.toPx(), min(w, h) / 2f)
         val radius = CornerRadius(r, r)
         val baseColor = blendGlassPanelOver(frostedBase, tint)
-        val topColor = if (sheen) blendGlassPanelOver(baseColor, Color.White.copy(alpha = 0.13f)) else baseColor
-        val bottomColor = if (depth) blendGlassPanelOver(baseColor, Color.Black.copy(alpha = 0.16f)) else baseColor
+        val topColor = if (sheen) {
+            blendGlassPanelOver(baseColor, Color.White.copy(alpha = if (isLight) 0.35f else 0.13f))
+        } else baseColor
+        val bottomColor = if (depth) {
+            blendGlassPanelOver(baseColor, Color.Black.copy(alpha = if (isLight) 0.04f else 0.16f))
+        } else baseColor
         val fillBrush = Brush.verticalGradient(
             0.0f to topColor,
             0.48f to baseColor,
@@ -151,10 +163,10 @@ fun Modifier.glassPanel(
         val stroke = 1.dp.toPx()
         val rimBrush = Brush.linearGradient(
             colors = listOf(
-                rimColor.copy(alpha = rimAlpha),
-                rimColor.copy(alpha = 0.07f),
-                rimColor.copy(alpha = 0.07f),
-                rimColor.copy(alpha = rimAlpha * 0.65f)
+                effectiveRim.copy(alpha = effectiveRimAlpha),
+                effectiveRim.copy(alpha = if (isLight) 0.32f else 0.07f),
+                effectiveRim.copy(alpha = if (isLight) 0.32f else 0.07f),
+                effectiveRim.copy(alpha = effectiveRimAlpha * 0.65f)
             ),
             start = Offset.Zero,
             end = Offset(w, h)
@@ -297,9 +309,10 @@ fun GlassChip(
             .clip(shape)
             .glassPanel(
                 cornerRadius = 40.dp,
-                tint = if (selected) colors.accentAmber.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.07f),
-                rimColor = if (selected) colors.accentAmber else Color.White,
-                rimAlpha = if (selected) 0.8f else 0.4f
+                tint = if (selected) colors.accentAmber.copy(alpha = 0.22f)
+                else if (colors.isLightTheme) colors.surface else Color.White.copy(alpha = 0.07f),
+                rimColor = if (selected) colors.accentAmber else colors.borderStrong,
+                rimAlpha = if (selected) 0.8f else 0.45f
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 9.dp),
@@ -330,7 +343,12 @@ fun GlassSearchField(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .glassPanel(cornerRadius = 32.dp, tint = Color.White.copy(alpha = 0.08f), rimAlpha = 0.5f)
+            .glassPanel(
+                cornerRadius = 32.dp,
+                tint = if (colors.isLightTheme) colors.surfaceLow else Color.White.copy(alpha = 0.08f),
+                rimColor = if (colors.isLightTheme) colors.borderSubtle else Color.White,
+                rimAlpha = if (colors.isLightTheme) 0.85f else 0.5f
+            )
     ) {
         TextField(
             value = value,
@@ -614,9 +632,12 @@ fun GlassNavBar(
                 .then(
                     if (isClassic) {
                         Modifier.drawBehind {
-                            drawRect(color = Color(0xF50B0B0E))
+                            drawRect(
+                                color = if (colors.isLightTheme) colors.surfaceLow.copy(alpha = 0.96f)
+                                else Color(0xF50B0B0E)
+                            )
                             drawLine(
-                                color = Color.White.copy(alpha = 0.10f),
+                                color = if (colors.isLightTheme) colors.borderSubtle else Color.White.copy(alpha = 0.10f),
                                 start = Offset.Zero,
                                 end = Offset(size.width, 0f),
                                 strokeWidth = 1.dp.toPx()
@@ -638,11 +659,19 @@ fun GlassNavBar(
                             drawRoundRect(color = barTint, cornerRadius = radius)
                             drawRoundRect(
                                 brush = Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.White.copy(alpha = 0.11f),
-                                        Color.Transparent,
-                                        Color.Black.copy(alpha = 0.20f)
-                                    ),
+                                    colors = if (colors.isLightTheme) {
+                                        listOf(
+                                            Color.White.copy(alpha = 0.55f),
+                                            Color.Transparent,
+                                            Color.Black.copy(alpha = 0.05f)
+                                        )
+                                    } else {
+                                        listOf(
+                                            Color.White.copy(alpha = 0.11f),
+                                            Color.Transparent,
+                                            Color.Black.copy(alpha = 0.20f)
+                                        )
+                                    },
                                     startY = 0f,
                                     endY = h
                                 ),
@@ -651,12 +680,21 @@ fun GlassNavBar(
                             val stroke = 1.dp.toPx()
                             drawRoundRect(
                                 brush = Brush.linearGradient(
-                                    colors = listOf(
-                                        Color.White.copy(alpha = 0.28f),
-                                        Color.White.copy(alpha = 0.08f),
-                                        Color.White.copy(alpha = 0.08f),
-                                        Color.White.copy(alpha = 0.18f)
-                                    ),
+                                    colors = if (colors.isLightTheme) {
+                                        listOf(
+                                            colors.borderStrong.copy(alpha = 0.72f),
+                                            colors.borderSubtle.copy(alpha = 0.45f),
+                                            colors.borderSubtle.copy(alpha = 0.45f),
+                                            colors.borderStrong.copy(alpha = 0.58f)
+                                        )
+                                    } else {
+                                        listOf(
+                                            Color.White.copy(alpha = 0.28f),
+                                            Color.White.copy(alpha = 0.08f),
+                                            Color.White.copy(alpha = 0.08f),
+                                            Color.White.copy(alpha = 0.18f)
+                                        )
+                                    },
                                     start = Offset.Zero,
                                     end = Offset(w, h)
                                 ),

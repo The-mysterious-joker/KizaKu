@@ -106,15 +106,21 @@ import androidx.compose.material.icons.rounded.ThumbUp
 import com.kestrel.core.designsystem.AnisuFrostedCard
 import com.kestrel.core.designsystem.AnisuFrostedTopBar
 import com.kestrel.core.designsystem.AtelierBackdropLayer
+import com.kestrel.core.designsystem.Cinematic3DPerspectiveCard
+import com.kestrel.core.designsystem.CinematicAnticipationText
+import com.kestrel.core.designsystem.CinematicCardPairSkeleton
+import com.kestrel.core.designsystem.CinematicGreenSpinner
 import com.kestrel.core.designsystem.KizakuLiveSignalOverlay
 import com.kestrel.core.designsystem.KizakuLiveSignalStore
 import com.kestrel.core.designsystem.KizakuUserBadgesRow
 import com.kestrel.core.designsystem.POSTER_REQUEST_HEIGHT
 import com.kestrel.core.designsystem.POSTER_REQUEST_WIDTH
 import com.kestrel.core.designsystem.WithoutPlatformOverscroll
+import com.kestrel.core.designsystem.hikariPosterGlow
 import com.kestrel.core.designsystem.kestrelPressScale
 import com.kestrel.core.designsystem.onPrimaryColor
 import com.kestrel.core.designsystem.primaryColor
+import com.kestrel.core.designsystem.rememberHikariPosterGlowColor
 import com.kestrel.core.designsystem.rememberKestrelFling
 import com.kestrel.core.designsystem.rememberKestrelImageRequest
 import com.kestrel.core.preferences.AtelierCardPreset
@@ -127,6 +133,7 @@ import com.kestrel.domain.model.CatalogRow
 import com.kestrel.domain.model.MediaDetails
 import com.kestrel.domain.model.MediaSummary
 import com.kestrel.domain.model.MediaType
+import com.kestrel.domain.model.PhoneHeaderStyle
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -326,7 +333,7 @@ fun AnisuHomeScreen(
                     PullToRefreshDefaults.Indicator(
                         state = pullRefreshState,
                         isRefreshing = effectiveRefreshing,
-                        containerColor = Color(0xE8161922),
+                        containerColor = if (isLightTheme) themeColors.surfaceLow else Color(0xE8161922),
                         color = if (dynamicBgColor != Color.Transparent) dynamicBgColor else accent,
                         modifier = Modifier
                             .align(Alignment.TopCenter)
@@ -336,6 +343,13 @@ fun AnisuHomeScreen(
                 },
                 modifier = Modifier.fillMaxSize()
             ) {
+                val effectiveHeaderStyle = remember(settings.phoneHeaderStyle, showcase.highlightedPosterCarousel) {
+                    if (settings.phoneHeaderStyle == PhoneHeaderStyle.AURA_CLASSIC && showcase.highlightedPosterCarousel) {
+                        PhoneHeaderStyle.SPOTLIGHT
+                    } else {
+                        settings.phoneHeaderStyle
+                    }
+                }
                 WithoutPlatformOverscroll {
                     LazyColumn(
                         state = homeListState,
@@ -345,8 +359,30 @@ fun AnisuHomeScreen(
                     ) {
                         item(key = "aura_hero_banner", contentType = "hero") {
                             Box(modifier = Modifier.fillMaxWidth()) {
-                                if (showcase.highlightedPosterCarousel) {
-                                    AnisuHighlightedPosterCarousel(
+                                when (effectiveHeaderStyle) {
+                                    PhoneHeaderStyle.SHIOPA_SHOWCASE -> ShiopaShowcaseHeader(
+                                        items = heroSlice,
+                                        heroDetails = heroDetails,
+                                        favoriteIds = favoriteIds,
+                                        activeProviderName = activeProviderName,
+                                        unreadNotificationCount = unreadNotificationCount,
+                                        accent = accent,
+                                        onAccent = onAccent,
+                                        activeDiscoverType = activeDiscoverType,
+                                        onSelectDiscoverType = onSelectDiscoverType,
+                                        onOpenMenu = onOpenMenu,
+                                        onOpenProviderPicker = onOpenProviderPicker,
+                                        onOpenNotifications = onOpenNotifications,
+                                        onActiveHeroChanged = { media, url ->
+                                            activeHeroMedia = media
+                                            activeHeroPosterUrl = url
+                                        },
+                                        onRequestHeroDetails = onRequestHeroDetails,
+                                        onPlayMedia = onPlayMedia,
+                                        onOpenDetails = onOpenDetails,
+                                        onToggleFavorite = onToggleFavorite
+                                    )
+                                    PhoneHeaderStyle.SPOTLIGHT -> AnisuHighlightedPosterCarousel(
                                         items = heroSlice,
                                         settings = settings,
                                         activeProviderName = activeProviderName,
@@ -359,8 +395,7 @@ fun AnisuHomeScreen(
                                         onOpenNotifications = onOpenNotifications,
                                         onOpenProviderPicker = onOpenProviderPicker
                                     )
-                                } else {
-                                    AnisuHeroCarouselBanner(
+                                    PhoneHeaderStyle.AURA_CLASSIC -> AnisuHeroCarouselBanner(
                                         items = heroSlice,
                                         heroDetails = heroDetails,
                                         favoriteIds = favoriteIds,
@@ -382,26 +417,26 @@ fun AnisuHomeScreen(
                                     )
                                 }
 
-                                if (onOpenMenu != null) {
+                                if (onOpenMenu != null && effectiveHeaderStyle != PhoneHeaderStyle.SHIOPA_SHOWCASE) {
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.TopStart)
                                             .statusBarsPadding()
                                             .padding(
-                                                top = if (showcase.highlightedPosterCarousel) 10.dp else 12.dp,
+                                                top = if (effectiveHeaderStyle == PhoneHeaderStyle.SPOTLIGHT) 10.dp else 12.dp,
                                                 start = 16.dp
                                             )
                                             .size(42.dp)
                                             .clip(CircleShape)
-                                            .background(Color.Black.copy(alpha = 0.42f))
-                                            .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                                            .background(if (isLightTheme) themeColors.surfaceHigh else Color.Black.copy(alpha = 0.42f))
+                                            .border(1.dp, if (isLightTheme) themeColors.borderSubtle else Color.White.copy(alpha = 0.18f), CircleShape)
                                             .clickable(onClick = onOpenMenu),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Menu,
                                             contentDescription = "Open menu",
-                                            tint = Color.White,
+                                            tint = if (isLightTheme) themeColors.textPrimary else Color.White,
                                             modifier = Modifier.size(22.dp)
                                         )
                                     }
@@ -507,24 +542,38 @@ fun AnisuHomeScreen(
                                 .fillMaxWidth()
                                 .padding(20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             if (isLoading || isRefreshing) {
-                                CircularProgressIndicator(
-                                    color = accent,
-                                    modifier = Modifier.size(28.dp),
-                                    strokeWidth = 2.5.dp
-                                )
-                                Text(
-                                    text = if (!activeProviderName.isNullOrBlank()) {
-                                        "Loading $activeProviderName catalog..."
-                                    } else {
-                                        "Loading provider catalogs..."
-                                    },
-                                    color = themeColors.textPrimary,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                                val loadingStages = remember(activeProviderName) {
+                                    listOf(
+                                        if (!activeProviderName.isNullOrBlank()) "Connecting to $activeProviderName..." else "Connecting providers...",
+                                        "Fetching curated rows...",
+                                        "Loading artwork & metadata...",
+                                        "Almost ready..."
+                                    )
+                                }
+                                Cinematic3DPerspectiveCard(
+                                    active = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    CinematicCardPairSkeleton(active = true)
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    CinematicGreenSpinner(
+                                        size = 20.dp,
+                                        strokeWidth = 2.2.dp,
+                                        active = true
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    CinematicAnticipationText(
+                                        stages = loadingStages,
+                                        active = true
+                                    )
+                                }
                             } else {
                                 Text(
                                     text = if (!activeProviderName.isNullOrBlank()) {
@@ -628,17 +677,17 @@ fun AnisuHomeScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             if (isLoadingMore) {
-                                CircularProgressIndicator(
-                                    color = accent,
-                                    modifier = Modifier.size(26.dp),
-                                    strokeWidth = 2.4.dp
+                                CinematicGreenSpinner(
+                                    size = 24.dp,
+                                    strokeWidth = 2.2.dp,
+                                    active = true
                                 )
                             } else {
                                 Box(
                                     modifier = Modifier
                                         .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.08f))
-                                        .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                                        .background(if (isLightTheme) themeColors.surfaceLow else Color.White.copy(alpha = 0.08f))
+                                        .border(1.dp, if (isLightTheme) themeColors.borderSubtle else Color.White.copy(alpha = 0.16f), CircleShape)
                                         .clickable(onClick = onLoadMore)
                                         .padding(horizontal = 18.dp, vertical = 9.dp)
                                 ) {
@@ -732,12 +781,13 @@ private fun HomeCirclePicksRow(
                     CircleMediaCategory.SHOWS -> MediaType.TV_SERIES
                     CircleMediaCategory.MANGA -> MediaType.OTHER
                 }
+                val circleColors = KestrelTheme.colors
                 Column(
                     modifier = Modifier
                         .width(142.dp)
                         .clip(RoundedCornerShape(18.dp))
-                        .background(Color(0xCC151821))
-                        .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(18.dp))
+                        .background(if (circleColors.isLightTheme) circleColors.surfaceLow else Color(0xCC151821))
+                        .border(1.dp, circleColors.borderSubtle, RoundedCornerShape(18.dp))
                         .clickable {
                             onOpenDetails(
                                 MediaSummary(
@@ -760,12 +810,19 @@ private fun HomeCirclePicksRow(
                             .fillMaxWidth()
                             .aspectRatio(0.72f)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.34f), Color(0xFF1A1F2C)))),
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(
+                                        accent.copy(alpha = 0.28f),
+                                        if (circleColors.isLightTheme) circleColors.surfaceHigh else Color(0xFF1A1F2C)
+                                    )
+                                )
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = rec.title.trim().take(2).uppercase(),
-                            color = Color.White.copy(alpha = 0.78f),
+                            color = circleColors.textPrimary.copy(alpha = 0.72f),
                             fontSize = 22.sp,
                             fontWeight = FontWeight.Black
                         )
@@ -805,15 +862,17 @@ private fun HomeCirclePicksRow(
                             )
                         }
                     }
-                    Spacer(Modifier.height(7.dp))
-                    Text(
-                        text = rec.title,
-                        color = Color.White,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (KestrelTheme.posterDisplay.showTitles) {
+                        Spacer(Modifier.height(7.dp))
+                        Text(
+                            text = rec.title,
+                            color = circleColors.textPrimary,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     if (rec.tags.isNotEmpty()) {
                         Spacer(Modifier.height(2.dp))
                         Text(
@@ -833,7 +892,7 @@ private fun HomeCirclePicksRow(
                         ) {
                             Text(
                                 text = lead.authorHandle,
-                                color = Color.White.copy(alpha = 0.60f),
+                                color = circleColors.textSecondary,
                                 fontSize = 10.5.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -873,7 +932,12 @@ private fun AnisuHeroCarouselBanner(
     onOpenNotifications: () -> Unit,
     onOpenProviderPicker: () -> Unit
 ) {
-    val ctaBg = settings.colorSwatch.primaryColor()
+    val heroColors = KestrelTheme.colors
+    val ctaBg = if (heroColors.isLightTheme && settings.colorSwatch == com.kestrel.domain.model.AnisuColorSwatch.WHITE) {
+        Color(0xFF0F172A)
+    } else {
+        settings.colorSwatch.primaryColor()
+    }
 
     if (items.isEmpty()) {
         Box(
@@ -1414,6 +1478,8 @@ fun AnisuPosterCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val colors = KestrelTheme.colors
+    val posterDisplay = KestrelTheme.posterDisplay
     val atelier by KestrelAtelierStore.state.collectAsStateWithLifecycle()
     val showcase = atelier.posterShowcase
     val radiusDp = atelier.canvasDock.cardRoundnessDp.coerceIn(4, 28).dp
@@ -1429,6 +1495,13 @@ fun AnisuPosterCard(
     } else {
         item.posterUrl?.takeIf { it.isNotBlank() } ?: item.backdropUrl
     }
+    val glowEnabled = posterDisplay.hikariGlow || showcase.hikariPosterGlow
+    val glowColor by rememberHikariPosterGlowColor(
+        imageUrl = imageUrl,
+        enabled = glowEnabled,
+        headers = item.posterHeaders
+    )
+    val showTitle = posterDisplay.showTitles && showcase.showPosterTitles && showcase.titleMaxLines > 0
     val imageRequest = rememberKestrelImageRequest(
         url = imageUrl,
         headers = item.posterHeaders,
@@ -1455,8 +1528,8 @@ fun AnisuPosterCard(
                 if (showcase.cardPreset == AtelierCardPreset.KIZAKU_TALL) {
                     Modifier
                         .clip(cardShape)
-                        .background(Color(0xFF141822).copy(alpha = 0.82f))
-                        .border(1.dp, Color.White.copy(alpha = 0.14f), cardShape)
+                        .background(if (colors.isLightTheme) colors.surfaceLow else Color(0xFF141822).copy(alpha = 0.82f))
+                        .border(1.dp, colors.borderSubtle, cardShape)
                         .padding(6.dp)
                 } else {
                     Modifier
@@ -1467,11 +1540,16 @@ fun AnisuPosterCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(effectiveRatio)
+                .hikariPosterGlow(
+                    glowColor = glowColor,
+                    cornerRadius = radiusDp,
+                    enabled = glowEnabled
+                )
                 .clip(cardShape)
-                .background(Color(0xFF181B22))
+                .background(colors.surfaceLow)
                 .then(
                     if (showcase.cardPreset == AtelierCardPreset.LUMEN_GLASS) {
-                        Modifier.border(1.dp, Color.White.copy(alpha = 0.14f), cardShape)
+                        Modifier.border(1.dp, colors.borderSubtle, cardShape)
                     } else {
                         Modifier
                     }
@@ -1483,7 +1561,7 @@ fun AnisuPosterCard(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
-            if (isOverlayTitle) {
+            if (isOverlayTitle && showTitle) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -1529,7 +1607,7 @@ fun AnisuPosterCard(
                     )
                 }
             }
-            if (isOverlayTitle && showcase.titleMaxLines > 0) {
+            if (isOverlayTitle && showTitle) {
                 Text(
                     text = item.title,
                     color = Color.White,
@@ -1544,11 +1622,11 @@ fun AnisuPosterCard(
                 )
             }
         }
-        if (!isOverlayTitle && showcase.titleMaxLines > 0) {
+        if (!isOverlayTitle && showTitle) {
             Spacer(Modifier.height(6.dp))
             Text(
                 text = item.title,
-                color = KestrelTheme.colors.textPrimary,
+                color = colors.textPrimary,
                 fontSize = 13.sp,
                 fontWeight = if (showcase.cardPreset == AtelierCardPreset.GALLERY_CLASSIC) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = showcase.titleMaxLines.coerceIn(1, 3),
@@ -1684,6 +1762,12 @@ private fun AnisuHighlightedPosterCarousel(
                 width = 820,
                 height = 615
             )
+            val posterDisplay = KestrelTheme.posterDisplay
+            val glowColor by rememberHikariPosterGlowColor(
+                imageUrl = artUrl,
+                enabled = posterDisplay.hikariGlow,
+                headers = media.posterHeaders
+            )
             Box(
                 modifier = Modifier
                     .width(cardWidth)
@@ -1696,6 +1780,11 @@ private fun AnisuHighlightedPosterCarousel(
                         scaleY = scale
                         alpha = lerp(1f, 0.54f, pageOffset)
                     }
+                    .hikariPosterGlow(
+                        glowColor = glowColor,
+                        cornerRadius = 24.dp,
+                        enabled = posterDisplay.hikariGlow
+                    )
                     .clip(RoundedCornerShape(24.dp))
                     .background(colors.surfaceLow)
                     .border(1.dp, colors.borderSubtle, RoundedCornerShape(24.dp))
@@ -1795,13 +1884,24 @@ private fun HomeFilterPill(
     onAccent: Color,
     onClick: () -> Unit
 ) {
+    val colors = KestrelTheme.colors
     Box(
         modifier = Modifier
             .clip(CircleShape)
-            .background(if (selected) accent else Color.White.copy(alpha = 0.10f))
+            .background(
+                when {
+                    selected -> accent
+                    colors.isLightTheme -> colors.surfaceLow
+                    else -> Color.White.copy(alpha = 0.10f)
+                }
+            )
             .border(
                 1.dp,
-                if (selected) accent else Color.White.copy(alpha = 0.18f),
+                when {
+                    selected -> accent
+                    colors.isLightTheme -> colors.borderSubtle
+                    else -> Color.White.copy(alpha = 0.18f)
+                },
                 CircleShape
             )
             .clickable(onClick = onClick)
@@ -1810,7 +1910,11 @@ private fun HomeFilterPill(
     ) {
         Text(
             text = label,
-            color = if (selected) onAccent else Color.White,
+            color = when {
+                selected -> onAccent
+                colors.isLightTheme -> colors.textPrimary
+                else -> Color.White
+            },
             fontSize = 12.5.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
             maxLines = 1

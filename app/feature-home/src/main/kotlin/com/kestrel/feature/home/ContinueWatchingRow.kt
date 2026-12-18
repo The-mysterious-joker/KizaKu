@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kestrel.core.designsystem.KestrelFadeImage
 import com.kestrel.core.designsystem.KestrelTheme
+import com.kestrel.core.designsystem.hikariPosterGlow
+import com.kestrel.core.designsystem.rememberHikariPosterGlowColor
 import com.kestrel.core.designsystem.rememberKestrelFadeRequest
 import com.kestrel.domain.model.LibraryEntry
 import com.kestrel.domain.model.MediaSummary
@@ -102,6 +104,11 @@ private fun ContinueWatchingCard(
     onClick: () -> Unit
 ) {
     val colors = KestrelTheme.colors
+    val posterDisplay = KestrelTheme.posterDisplay
+    val glowColor = rememberHikariPosterGlowColor(
+        imageUrl = entry.posterUrl,
+        enabled = posterDisplay.hikariGlow
+    ).value
     val request = rememberKestrelFadeRequest(
         url = entry.posterUrl,
         headers = emptyMap(),
@@ -117,6 +124,11 @@ private fun ContinueWatchingCard(
         modifier = Modifier
             .width(256.dp)
             .height(146.dp)
+            .hikariPosterGlow(
+                glowColor = glowColor,
+                cornerRadius = 22.dp,
+                enabled = posterDisplay.hikariGlow
+            )
             .clip(ContinueCardShape)
             .background(colors.surfaceLow)
             .clickable(onClick = onClick)
@@ -144,14 +156,16 @@ private fun ContinueWatchingCard(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            Text(
-                text = entry.title,
-                color = Color.White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            if (posterDisplay.showTitles) {
+                Text(
+                    text = entry.title,
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             val label = entry.lastEpisodeLabel
             if (!label.isNullOrBlank()) {
                 Text(

@@ -53,6 +53,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -85,9 +87,11 @@ import com.kestrel.domain.model.AppDeviceMode
 import com.kestrel.domain.model.AppThemeMode
 import com.kestrel.domain.model.DetailPageStyle
 import com.kestrel.domain.model.NavBarStyleMode
+import com.kestrel.domain.model.PhoneHeaderStyle
 import com.kestrel.domain.model.TvCardStyle
 import com.kestrel.domain.model.TvSettingsStyle
 import com.kestrel.domain.model.TvUiLayout
+import kotlin.math.roundToInt
 
 /**
  * "App Layout" settings page accessible from both Phone Settings and TV Settings.
@@ -114,7 +118,12 @@ fun AppLayoutSettingsPage(
     onSelectNavBarStyle: (NavBarStyleMode) -> Unit = {},
     onToggleNavBarGlassGlow: (Boolean) -> Unit = {},
     onSelectAppThemeMode: (AppThemeMode) -> Unit = {},
-    onSelectDetailPageStyle: (DetailPageStyle) -> Unit = {}
+    onSelectDetailPageStyle: (DetailPageStyle) -> Unit = {},
+    onSetNavBottomMarginDp: (Int) -> Unit = {},
+    onSetNavBarScale: (Float) -> Unit = {},
+    onSelectPhoneHeaderStyle: (PhoneHeaderStyle) -> Unit = {},
+    onToggleShowPosterTitles: (Boolean) -> Unit = {},
+    onToggleHikariPosterGlow: (Boolean) -> Unit = {}
 ) {
     val colors = KestrelTheme.colors
     val liquid = KestrelTheme.liquidGlass
@@ -319,7 +328,7 @@ fun AppLayoutSettingsPage(
                                 color = inkPrimary
                             )
                             Text(
-                                text = "${customize.navBarStyle.displayName} • $glowText",
+                                text = "${customize.navBarStyle.displayName} • Margin ${customize.navBottomMarginDp}dp • ${(customize.navBarScale * 100f).roundToInt()}% • $glowText",
                                 fontSize = 13.sp,
                                 color = inkSecondary
                             )
@@ -332,6 +341,84 @@ fun AppLayoutSettingsPage(
                         )
                     }
                 }
+            }
+        }
+
+        // Section 0C: Phone Header Style & Poster Display
+        item(key = "phone_header_and_posters_card") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .kestrelSettingsGlass(tokens = liquid, cornerRadius = 22.dp)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "HEADER & POSTER DISPLAY",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.0.sp,
+                    color = inkSecondary
+                )
+                Text(
+                    text = "Phone Home Header Design",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = inkPrimary
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PhoneHeaderStyle.entries.forEach { headerStyle ->
+                        val selected = customize.phoneHeaderStyle == headerStyle
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (selected) accentBg else inputSurface)
+                                .border(
+                                    width = if (selected) 1.5.dp else 1.dp,
+                                    color = if (selected) accentColor else dividerLine,
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable { onSelectPhoneHeaderStyle(headerStyle) }
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = headerStyle.displayName,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = inkPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = headerStyle.subtitle,
+                                fontSize = 10.5.sp,
+                                color = if (selected) accentColor else inkSecondary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(color = dividerLine)
+                LayoutToggleRow(
+                    title = "Show Poster Titles",
+                    subtitle = "Display media titles across Home, Search & Library poster cards",
+                    checked = customize.showPosterTitles,
+                    onCheckedChange = onToggleShowPosterTitles
+                )
+                HorizontalDivider(color = dividerLine)
+                LayoutToggleRow(
+                    title = "Hikari Highlighted Posters",
+                    subtitle = "Soft monochrome luminance glow around posters without altering artwork",
+                    checked = customize.hikariPosterGlow,
+                    onCheckedChange = onToggleHikariPosterGlow
+                )
             }
         }
 
@@ -376,7 +463,7 @@ fun AppLayoutSettingsPage(
                                 .tvFocusable(
                                     shape = RoundedCornerShape(16.dp),
                                     focusedScale = 1.03f,
-                                    focusedBorderColor = Color.White,
+                                    focusedBorderColor = if (colors.isLightTheme) colors.textPrimary else Color.White,
                                     unfocusedBorderColor = if (selected) accentColor else dividerLine,
                                     focusedBackground = if (selected) accentBg else colors.surfaceHigh,
                                     unfocusedBackground = if (selected) accentBg else inputSurface,
@@ -451,7 +538,7 @@ fun AppLayoutSettingsPage(
                                 .tvFocusable(
                                     shape = RoundedCornerShape(16.dp),
                                     focusedScale = 1.02f,
-                                    focusedBorderColor = Color.White,
+                                    focusedBorderColor = if (colors.isLightTheme) colors.textPrimary else Color.White,
                                     unfocusedBorderColor = if (selected) accentColor else dividerLine,
                                     focusedBackground = if (selected) accentBg else colors.surfaceHigh,
                                     unfocusedBackground = if (selected) accentBg else inputSurface,
@@ -513,7 +600,7 @@ fun AppLayoutSettingsPage(
                             .tvFocusable(
                                 shape = RoundedCornerShape(16.dp),
                                 focusedScale = 1.02f,
-                                focusedBorderColor = Color.White,
+                                focusedBorderColor = if (colors.isLightTheme) colors.textPrimary else Color.White,
                                 unfocusedBorderColor = if (selected) accentColor else dividerLine,
                                 focusedBackground = if (selected) accentBg else colors.surfaceHigh,
                                 unfocusedBackground = if (selected) accentBg else inputSurface,
@@ -603,7 +690,7 @@ fun AppLayoutSettingsPage(
                                     .tvFocusable(
                                         shape = RoundedCornerShape(12.dp),
                                         focusedScale = 1.02f,
-                                        focusedBorderColor = Color.White,
+                                        focusedBorderColor = if (colors.isLightTheme) colors.textPrimary else Color.White,
                                         unfocusedBorderColor = if (selected) accentColor else dividerLine,
                                         focusedBackground = if (selected) accentBg else colors.surfaceHigh,
                                         unfocusedBackground = if (selected) accentBg else inputSurface,
@@ -646,7 +733,7 @@ fun AppLayoutSettingsPage(
                                     .tvFocusable(
                                         shape = RoundedCornerShape(12.dp),
                                         focusedScale = 1.02f,
-                                        focusedBorderColor = Color.White,
+                                        focusedBorderColor = if (colors.isLightTheme) colors.textPrimary else Color.White,
                                         unfocusedBorderColor = if (selected) accentColor else dividerLine,
                                         focusedBackground = if (selected) accentBg else colors.surfaceHigh,
                                         unfocusedBackground = if (selected) accentBg else inputSurface,
@@ -735,8 +822,12 @@ fun AppLayoutSettingsPage(
         NavigationBarModalSheet(
             currentStyle = customize.navBarStyle,
             currentGlow = customize.navBarGlassGlow,
+            currentBottomMarginDp = customize.navBottomMarginDp,
+            currentNavBarScale = customize.navBarScale,
             onSelectStyle = onSelectNavBarStyle,
             onToggleGlow = onToggleNavBarGlassGlow,
+            onSetBottomMarginDp = onSetNavBottomMarginDp,
+            onSetNavBarScale = onSetNavBarScale,
             onDismiss = { showNavBarSheet = false }
         )
     }
@@ -747,8 +838,12 @@ fun AppLayoutSettingsPage(
 private fun NavigationBarModalSheet(
     currentStyle: NavBarStyleMode,
     currentGlow: Boolean,
+    currentBottomMarginDp: Int,
+    currentNavBarScale: Float,
     onSelectStyle: (NavBarStyleMode) -> Unit,
     onToggleGlow: (Boolean) -> Unit,
+    onSetBottomMarginDp: (Int) -> Unit,
+    onSetNavBarScale: (Float) -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = KestrelTheme.colors
@@ -788,7 +883,7 @@ private fun NavigationBarModalSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color(0xFF141417),
+        containerColor = colors.surfaceLow,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(
@@ -812,8 +907,8 @@ private fun NavigationBarModalSheet(
                         .fillMaxWidth()
                         .height(156.dp)
                         .clip(RoundedCornerShape(22.dp))
-                        .background(Color(0xFF070C10))
-                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
+                        .background(colors.canvas)
+                        .border(1.dp, colors.borderSubtle, RoundedCornerShape(22.dp))
                 ) {
                     Row(
                         modifier = Modifier
@@ -831,9 +926,9 @@ private fun NavigationBarModalSheet(
                                     .background(
                                         Brush.linearGradient(
                                             colors = listOf(
-                                                Color(0xFF0E1D24),
-                                                colors.accent.copy(alpha = if (idx % 2 == 0) 0.42f else 0.24f),
-                                                Color(0xFF080E12)
+                                                colors.surface,
+                                                colors.accent.copy(alpha = if (idx % 2 == 0) 0.36f else 0.20f),
+                                                colors.surfaceHigh
                                             )
                                         )
                                     )
@@ -841,6 +936,7 @@ private fun NavigationBarModalSheet(
                         }
                     }
 
+                    val previewMarginDp = currentBottomMarginDp.coerceIn(0, 24).dp
                     if (currentStyle.isStyledDesign || currentStyle == NavBarStyleMode.CLASSIC) {
                         StyledBottomNavBar(
                             items = previewDockItems,
@@ -849,7 +945,8 @@ private fun NavigationBarModalSheet(
                             style = currentStyle,
                             glassGlow = currentGlow,
                             horizontalMargin = if (currentStyle == NavBarStyleMode.CLASSIC) 0.dp else 10.dp,
-                            bottomPadding = if (currentStyle == NavBarStyleMode.CLASSIC) 0.dp else 10.dp,
+                            bottomPadding = if (currentStyle == NavBarStyleMode.CLASSIC) 0.dp else previewMarginDp,
+                            barScale = currentNavBarScale,
                             modifier = Modifier.align(Alignment.BottomCenter)
                         )
                     } else {
@@ -891,7 +988,7 @@ private fun NavigationBarModalSheet(
                                 navItems.forEachIndexed { idx, (label, iconsPair) ->
                                     val selected = previewSelectedTab == idx
                                     val tint by animateColorAsState(
-                                        targetValue = if (selected) colors.accent else Color.White.copy(alpha = 0.72f),
+                                        targetValue = if (selected) colors.accent else colors.textSecondary,
                                         animationSpec = tween(160),
                                         label = "navPreviewTint"
                                     )
@@ -900,7 +997,7 @@ private fun NavigationBarModalSheet(
                                             .weight(1f)
                                             .clip(CircleShape)
                                             .background(
-                                                if (selected) Color.White.copy(alpha = 0.12f)
+                                                if (selected) colors.surfaceHigh
                                                 else Color.Transparent
                                             )
                                             .clickable { previewSelectedTab = idx }
@@ -949,10 +1046,10 @@ private fun NavigationBarModalSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (selected) colors.accentDim else Color.White.copy(alpha = 0.03f))
+                            .background(if (selected) colors.accentDim else colors.surface)
                             .border(
                                 width = 1.dp,
-                                color = if (selected) colors.accent.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.05f),
+                                color = if (selected) colors.accent.copy(alpha = 0.45f) else colors.borderSubtle,
                                 shape = RoundedCornerShape(14.dp)
                             )
                             .clickable { onSelectStyle(mode) }
@@ -990,6 +1087,49 @@ private fun NavigationBarModalSheet(
                 }
             }
 
+            // Bottom edge margin slider (0..32dp) & Nav bar size slider (75%..135%)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.surface)
+                    .border(1.dp, colors.borderSubtle, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Bottom Edge Distance", color = colors.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                    Text("${currentBottomMarginDp.coerceIn(0, 32)} dp", color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+                Slider(
+                    value = currentBottomMarginDp.coerceIn(0, 32).toFloat(),
+                    onValueChange = { onSetBottomMarginDp(it.roundToInt().coerceIn(0, 32)) },
+                    valueRange = 0f..32f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = colors.accent,
+                        activeTrackColor = colors.accent,
+                        inactiveTrackColor = colors.surfaceHigh
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                val barScalePct = (currentNavBarScale.coerceIn(0.75f, 1.35f) * 100f).roundToInt()
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Navigation Bar Size", color = colors.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                    Text("$barScalePct%", color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+                Slider(
+                    value = currentNavBarScale.coerceIn(0.75f, 1.35f),
+                    onValueChange = { onSetNavBarScale(((it * 20f).roundToInt() / 20f).coerceIn(0.75f, 1.35f)) },
+                    valueRange = 0.75f..1.35f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = colors.accent,
+                        activeTrackColor = colors.accent,
+                        inactiveTrackColor = colors.surfaceHigh
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
             // Glass glow toggle
             Row(
                 modifier = Modifier
@@ -1022,7 +1162,7 @@ private fun NavigationBarModalSheet(
                 )
             }
 
-            // Full-width Crimson Done Button
+            // Full-width Done Button
             Button(
                 onClick = onDismiss,
                 modifier = Modifier
@@ -1211,7 +1351,7 @@ private fun LayoutToggleRow(
             .tvFocusable(
                 shape = RoundedCornerShape(14.dp),
                 focusedScale = 1.015f,
-                focusedBorderColor = Color.White,
+                focusedBorderColor = if (colors.isLightTheme) colors.textPrimary else Color.White,
                 unfocusedBorderColor = Color.Transparent,
                 focusedBackground = colors.surfaceHigh,
                 unfocusedBackground = Color.Transparent,

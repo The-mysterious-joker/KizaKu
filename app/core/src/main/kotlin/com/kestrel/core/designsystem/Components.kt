@@ -127,8 +127,16 @@ fun KestrelCard(
     } else {
         colors.surfaceLow.copy(alpha = 0.72f)
     }
-    val rimColor = if (highlighted) colors.accent else Color.White
-    val rimAlpha = if (highlighted) 0.78f else 0.24f
+    val rimColor = when {
+        highlighted -> colors.accent
+        colors.isLightTheme -> colors.borderStrong
+        else -> Color.White
+    }
+    val rimAlpha = when {
+        highlighted -> 0.78f
+        colors.isLightTheme -> 0.85f
+        else -> 0.24f
+    }
     Box(
         modifier = modifier
             .clip(shape)
@@ -277,7 +285,9 @@ fun MediaPosterCard(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     rating: Double? = null,
-    posterHeaders: Map<String, String> = emptyMap()
+    posterHeaders: Map<String, String> = emptyMap(),
+    showTitle: Boolean = true,
+    hikariGlow: Boolean = false
 ) {
     val colors = KestrelTheme.colors
     val spacing = KestrelTheme.spacing
@@ -292,6 +302,11 @@ fun MediaPosterCard(
     val ratingText = remember(rating) {
         rating?.takeIf { it > 0.0 }?.let { String.format(Locale.US, "%.1f", it) }
     }
+    val glowColor by rememberHikariPosterGlowColor(
+        imageUrl = posterUrl,
+        enabled = hikariGlow,
+        headers = posterHeaders
+    )
 
     val cleanTag = sourceTag.trim()
     val showCustomTag = cleanTag.isNotEmpty() &&
@@ -307,9 +322,20 @@ fun MediaPosterCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
+                .hikariPosterGlow(
+                    glowColor = glowColor,
+                    cornerRadius = spacing.posterCorner,
+                    enabled = hikariGlow
+                )
                 .clip(posterShape)
                 .background(colors.surface)
-                .border(1.dp, Color.White.copy(alpha = 0.14f), posterShape)
+                .border(
+                    width = 1.dp,
+                    color = if (hikariGlow) glowColor.copy(alpha = 0.55f)
+                    else if (colors.isLightTheme) colors.borderSubtle
+                    else Color.White.copy(alpha = 0.14f),
+                    shape = posterShape
+                )
                 .drawWithContent {
                     drawContent()
                     drawRect(PosterBottomGradientBrush)
@@ -356,22 +382,24 @@ fun MediaPosterCard(
                 )
             }
         }
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = colors.textPrimary,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-        if (!subtitle.isNullOrBlank()) {
+        if (showTitle) {
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.textSecondary,
-                maxLines = 1,
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.textPrimary,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -469,7 +497,10 @@ fun KestrelOutlinedButton(
         enabled = enabled,
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+        border = BorderStroke(
+            1.dp,
+            if (colors.isLightTheme) colors.borderStrong else Color.White.copy(alpha = 0.25f)
+        ),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.textPrimary)
     ) {
         Text(text = text, style = MaterialTheme.typography.labelLarge)

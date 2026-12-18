@@ -270,6 +270,19 @@ internal fun TvHeaderDesignGallery(
                         onInfoClick = { onInfoClick(activeItem) }
                     )
 
+                    TvHomeHeaderStyle.SHIOPA_SHOWCASE -> ShiopaShowcaseTvHeader(
+                        activeItem = activeItem,
+                        enrichedDetails = enrichedDetails,
+                        headerScale = headerScale,
+                        inWatchlist = inWatchlist,
+                        playFocusRequester = playFocusRequester,
+                        firstRowFocusRequester = firstRowFocusRequester,
+                        onStepSpotlight = onStepSpotlight,
+                        onPlayClick = { onPlayClick(activeItem) },
+                        onToggleWatchlist = { onToggleWatchlist(activeItem) },
+                        onInfoClick = { onInfoClick(activeItem) }
+                    )
+
                     else -> Unit
                 }
             }
@@ -1048,7 +1061,9 @@ private fun AmbientHeroBackdrop(
     rootBg: Color,
     modifier: Modifier = Modifier
 ) {
-    Box(modifier = modifier.background(KizakuDeepBackdrop)) {
+    val isLight = KestrelTheme.colors.isLightTheme
+    val backdropBase = if (isLight) KestrelTheme.colors.canvas else KizakuDeepBackdrop
+    Box(modifier = modifier.background(backdropBase)) {
         // PERF: Use lightweight 240x135 bilinear-scaled backdrop instead of expensive Modifier.blur(26.dp)
         // which drops Android TV GPUs to 12 FPS during D-pad scrolling.
         if (!imageUrl.isNullOrBlank()) {
@@ -1059,18 +1074,18 @@ private fun AmbientHeroBackdrop(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .alpha(0.34f)
+                    .alpha(if (isLight) 0.16f else 0.34f)
             )
         }
-        // Clean neutral white-silver ambient spotlight wash + smooth blend into rootBg below
+        // Clean neutral ambient spotlight wash + smooth blend into rootBg below
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.radialGradient(
-                        0f to Color.White.copy(alpha = 0.08f),
-                        0.65f to KizakuDeepBackdrop.copy(alpha = 0.76f),
-                        1f to KizakuDeepBackdrop.copy(alpha = 0.96f)
+                        0f to if (isLight) backdropBase.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.08f),
+                        0.65f to backdropBase.copy(alpha = 0.78f),
+                        1f to backdropBase.copy(alpha = 0.96f)
                     )
                 )
         )

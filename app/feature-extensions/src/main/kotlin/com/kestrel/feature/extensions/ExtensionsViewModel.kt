@@ -3,10 +3,12 @@ package com.kestrel.feature.extensions
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.kestrel.domain.model.ExtensionRepoDesignStyle
 import com.kestrel.domain.model.PluginMetadata
 import com.kestrel.domain.model.ProviderSettingsUiTarget
 import com.kestrel.domain.model.RepoConfig
 import com.kestrel.domain.repository.ExtensionRepository
+import com.kestrel.domain.repository.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,12 +40,14 @@ data class ExtensionsUiState(
     val isSavingSettings: Boolean = false,
     val settingsError: String? = null,
     val bannerMessage: String? = null,
-    val bannerIsError: Boolean = false
+    val bannerIsError: Boolean = false,
+    val extensionRepoDesign: ExtensionRepoDesignStyle = ExtensionRepoDesignStyle.COMPACT_HUB
 )
 
 @HiltViewModel
 class ExtensionsViewModel @Inject constructor(
-    private val repository: ExtensionRepository
+    private val repository: ExtensionRepository,
+    private val settingsRepository: SettingsRepository
 ) : ViewModel() {
 
     private data class QueryFilterState(
@@ -116,8 +120,9 @@ class ExtensionsViewModel @Inject constructor(
     val uiState: StateFlow<ExtensionsUiState> = combine(
         filteredSlice,
         repository.configurablePluginIds,
-        actionState
-    ) { slice, configurableIds, actions ->
+        actionState,
+        settingsRepository.appAppearanceSettings
+    ) { slice, configurableIds, actions, appearance ->
         ExtensionsUiState(
             repositories = slice.repositories,
             plugins = slice.plugins,
@@ -137,7 +142,8 @@ class ExtensionsViewModel @Inject constructor(
             isSavingSettings = actions.isSavingSettings,
             settingsError = actions.settingsError,
             bannerMessage = actions.bannerMessage,
-            bannerIsError = actions.bannerIsError
+            bannerIsError = actions.bannerIsError,
+            extensionRepoDesign = appearance.extensionRepoDesign
         )
     }.stateIn(
         scope = viewModelScope,

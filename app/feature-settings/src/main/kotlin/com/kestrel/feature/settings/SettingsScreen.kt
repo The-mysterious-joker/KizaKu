@@ -472,7 +472,12 @@ fun SettingsScreen(
                         onSelectNavBarStyle = viewModel::setNavBarStyle,
                         onToggleNavBarGlassGlow = viewModel::setNavBarGlassGlow,
                         onSelectAppThemeMode = viewModel::setAppThemeMode,
-                        onSelectDetailPageStyle = viewModel::setDetailPageStyle
+                        onSelectDetailPageStyle = viewModel::setDetailPageStyle,
+                        onSetNavBottomMarginDp = viewModel::setNavBottomMarginDp,
+                        onSetNavBarScale = viewModel::setNavBarScale,
+                        onSelectPhoneHeaderStyle = viewModel::setPhoneHeaderStyle,
+                        onToggleShowPosterTitles = viewModel::setShowPosterTitles,
+                        onToggleHikariPosterGlow = viewModel::setHikariPosterGlow
                     )
                 }
 
@@ -511,7 +516,10 @@ fun SettingsScreen(
                         onBack = navigateBack,
                         onSelectPreset = viewModel::setThemePreset,
                         onSaveCustomHex = viewModel::setCustomAccentColor,
-                        onToggleAmoledBlack = viewModel::setAmoledBlack
+                        onToggleAmoledBlack = viewModel::setAmoledBlack,
+                        onSelectAppThemeMode = viewModel::setAppThemeMode,
+                        onSetUiScale = viewModel::setAppUiScale,
+                        onSelectExtensionRepoDesign = viewModel::setExtensionRepoDesign
                     )
                 }
 

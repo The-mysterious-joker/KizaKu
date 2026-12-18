@@ -5,14 +5,22 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.kestrel.domain.model.KestrelPlugState
 
+@Immutable
+data class KestrelPosterDisplayPrefs(
+    val showTitles: Boolean = true,
+    val hikariGlow: Boolean = false
+)
+
 val LocalKestrelColors = staticCompositionLocalOf { DefaultKestrelColors }
 val LocalKestrelSpacing = staticCompositionLocalOf { DefaultKestrelSpacing }
 val LocalKestrelPlugState = staticCompositionLocalOf { KestrelPlugState() }
+val LocalKestrelPosterDisplayPrefs = staticCompositionLocalOf { KestrelPosterDisplayPrefs() }
 
 object KestrelTheme {
     val colors: KestrelColorTokens
@@ -34,6 +42,11 @@ object KestrelTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalKestrelPlugState.current
+
+    val posterDisplay: KestrelPosterDisplayPrefs
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalKestrelPosterDisplayPrefs.current
 }
 
 @Composable
@@ -43,6 +56,7 @@ fun KestrelTheme(
     typography: Typography = KestrelTypography,
     liquidGlass: KestrelLiquidGlassTokens = KestrelLiquidGlassTokens.Disabled,
     plugState: KestrelPlugState = KestrelPlugState(),
+    posterDisplay: KestrelPosterDisplayPrefs = KestrelPosterDisplayPrefs(),
     content: @Composable () -> Unit
 ) {
     val colorScheme = remember(colors) { kestrelColorSchemeFor(colors) }
@@ -50,7 +64,8 @@ fun KestrelTheme(
         LocalKestrelColors provides colors,
         LocalKestrelSpacing provides spacing,
         LocalKestrelLiquidGlass provides liquidGlass,
-        LocalKestrelPlugState provides plugState
+        LocalKestrelPlugState provides plugState,
+        LocalKestrelPosterDisplayPrefs provides posterDisplay
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

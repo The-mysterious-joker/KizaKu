@@ -248,7 +248,7 @@ fun TvSettingsScreen(
                                         .tvFocusable(
                                             shape = RoundedCornerShape(14.dp),
                                             focusedScale = 1.03f,
-                                            focusedBorderColor = Color.White,
+                                            focusedBorderColor = if (colors.isLightTheme) colors.textPrimary else Color.White,
                                             unfocusedBorderColor = if (selected) colors.accent.copy(alpha = 0.65f) else Color.Transparent,
                                             focusedBackground = colors.surfaceHigh,
                                             unfocusedBackground = if (selected) colors.accentDim else Color.Transparent,
@@ -456,7 +456,7 @@ fun TvSettingsScreen(
                                                         .tvFocusable(
                                                             shape = RoundedCornerShape(14.dp),
                                                             focusedScale = 1.05f,
-                                                            focusedBorderColor = Color.White,
+                                                            focusedBorderColor = if (colors.isLightTheme) colors.textPrimary else Color.White,
                                                             unfocusedBorderColor = if (selected) colors.accent else colors.borderSubtle,
                                                             focusedBackground = colors.surfaceHigh,
                                                             unfocusedBackground = if (selected) colors.accentDim else colors.surfaceLow,
@@ -493,6 +493,87 @@ fun TvSettingsScreen(
                                             }
                                         }
                                     }
+                                }
+
+                                item(key = "tv_base_theme_mode") {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(if (isMinimal) Color.Transparent else rowBg)
+                                            .border(
+                                                1.dp,
+                                                if (isMinimal) Color.Transparent else colors.borderSubtle,
+                                                RoundedCornerShape(16.dp)
+                                            )
+                                            .padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Text(
+                                            text = "Base Theme Mode",
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.textPrimary
+                                        )
+                                        Text(
+                                            text = "Switch backgrounds & panels across System, Black, White, or Purple",
+                                            fontSize = 12.sp,
+                                            color = colors.textSecondary
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            AppThemeMode.entries.forEach { mode ->
+                                                val selected = state.appAppearance.themeMode == mode
+                                                Column(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .tvFocusable(
+                                                            shape = RoundedCornerShape(12.dp),
+                                                            focusedScale = 1.03f,
+                                                            focusedBorderColor = if (colors.isLightTheme) colors.textPrimary else Color.White,
+                                                            unfocusedBorderColor = if (selected) colors.accent else colors.borderSubtle,
+                                                            focusedBackground = if (selected) colors.accentDim else colors.surfaceHigh,
+                                                            unfocusedBackground = if (selected) colors.accentDim else colors.surfaceLow,
+                                                            onClick = { viewModel.setAppThemeMode(mode) }
+                                                        )
+                                                        .padding(12.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                                ) {
+                                                    Text(
+                                                        text = mode.displayName,
+                                                        fontSize = 13.5.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = colors.textPrimary,
+                                                        maxLines = 1
+                                                    )
+                                                    Text(
+                                                        text = mode.subtitle,
+                                                        fontSize = 10.5.sp,
+                                                        color = colors.textSecondary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                item(key = "tv_app_ui_scale") {
+                                    TvScaleSettingCard(
+                                        title = "Application UI Scale",
+                                        subtitle = "Adjust global text, card spacing, and menu scale cleanly",
+                                        value = state.appAppearance.appUiScale,
+                                        rowBg = rowBg,
+                                        minScale = 0.85f,
+                                        maxScale = 1.20f,
+                                        presets = listOf(
+                                            "90%" to 0.90f,
+                                            "100%" to 1.00f,
+                                            "110%" to 1.10f,
+                                            "120%" to 1.20f
+                                        ),
+                                        onChange = viewModel::setAppUiScale
+                                    )
                                 }
 
                                 item(key = "tv_amoled") {
@@ -1136,6 +1217,26 @@ fun TvSettingsScreen(
                                             }
                                         }
                                     }
+                                }
+
+                                item(key = "tv_cust_show_poster_titles") {
+                                    TvSettingToggleRow(
+                                        title = "Show Poster Titles",
+                                        subtitle = "Display media titles across TV Home, Search & Library poster cards",
+                                        checked = state.appCustomize.showPosterTitles,
+                                        rowBg = rowBg,
+                                        onToggle = viewModel::setShowPosterTitles
+                                    )
+                                }
+
+                                item(key = "tv_cust_hikari_poster_glow") {
+                                    TvSettingToggleRow(
+                                        title = "Hikari Highlighted Posters",
+                                        subtitle = "Soft monochrome ambient glow around TV poster cards without color wash",
+                                        checked = state.appCustomize.hikariPosterGlow,
+                                        rowBg = rowBg,
+                                        onToggle = viewModel::setHikariPosterGlow
+                                    )
                                 }
 
                                 item(key = "tv_cust_header_size") {

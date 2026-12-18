@@ -159,9 +159,11 @@ import com.kestrel.domain.model.AppUpdatesOverview
 import com.kestrel.domain.model.BackgroundAnimationStyle
 import com.kestrel.domain.model.DefaultPlaybackQuality
 import com.kestrel.domain.model.DetailPageStyle
+import com.kestrel.domain.model.ExtensionRepoDesignStyle
 import com.kestrel.domain.model.FrostedBlurSettings
 import com.kestrel.domain.model.NavBarShapePreset
 import com.kestrel.domain.model.NavBarStyleMode
+import com.kestrel.domain.model.PhoneHeaderStyle
 import com.kestrel.domain.model.PlaybackStartMode
 import com.kestrel.domain.model.PlayerIconSlot
 import com.kestrel.domain.model.PlayerOrientationMode
@@ -173,6 +175,7 @@ import com.kestrel.domain.model.TvAppLanguage
 import com.kestrel.domain.model.TvDecoderPriority
 import com.kestrel.domain.model.UiLayoutMode
 import com.kestrel.domain.model.UserProfile
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -469,7 +472,10 @@ fun AnisuSettingsHubScreen(
                         onBack = ::navigateUp,
                         onUpdate = onUpdateSettings,
                         onSelectAppThemeMode = vm::setAppThemeMode,
-                        onSelectAppFont = vm::setTvAppFont
+                        onSelectAppFont = vm::setTvAppFont,
+                        onToggleAmoledBlack = vm::setAmoledBlack,
+                        onSetUiScale = vm::setAppUiScale,
+                        onSelectExtensionRepoDesign = vm::setExtensionRepoDesign
                     )
                 }
 
@@ -483,7 +489,9 @@ fun AnisuSettingsHubScreen(
                         onBack = ::navigateUp,
                         onUpdate = onUpdateSettings,
                         onSelectNavBarStyle = vm::setNavBarStyle,
-                        onToggleNavBarGlow = vm::setNavBarGlassGlow
+                        onToggleNavBarGlow = vm::setNavBarGlassGlow,
+                        onSetBottomMarginDp = vm::setNavBottomMarginDp,
+                        onSetNavBarScale = vm::setNavBarScale
                     )
                 }
 
@@ -510,6 +518,9 @@ fun AnisuSettingsHubScreen(
                         onSetHeroHeight = vm::setHeroHeightDp,
                         onToggleDynamicBg = vm::setDynamicBackground,
                         onToggleVerticalEpisodes = vm::setVerticalEpisodeList,
+                        onSelectPhoneHeaderStyle = vm::setPhoneHeaderStyle,
+                        onToggleShowPosterTitles = vm::setShowPosterTitles,
+                        onToggleHikariPosterGlow = vm::setHikariPosterGlow,
                         onOpenUiEditorStudio = { page = AuraSettingsRoute.UI_EDITOR_STUDIO }
                     )
                 }
@@ -575,10 +586,14 @@ fun AnisuSettingsHubScreen(
                         settings = settings,
                         customize = settingsState.appCustomize,
                         accent = accent,
+                        onAccent = onAccent,
                         onBack = ::navigateUp,
                         onUpdate = onUpdateSettings,
                         onToggleStreamingServices = vm::setShowStreamingServices,
-                        onToggleProviderButton = vm::setShowProviderButton
+                        onToggleProviderButton = vm::setShowProviderButton,
+                        onSelectPhoneHeaderStyle = vm::setPhoneHeaderStyle,
+                        onToggleShowPosterTitles = vm::setShowPosterTitles,
+                        onToggleHikariPosterGlow = vm::setHikariPosterGlow
                     )
                 }
 
@@ -693,10 +708,12 @@ fun AnisuSettingsHubScreen(
                         val mangaState by mvm.uiState.collectAsStateWithLifecycle()
                         ExtensionsHubContent(
                             settings = settings,
+                            extensionRepoDesign = settingsState.appAppearance.extensionRepoDesign,
                             pluginRepoCount = settingsState.pluginRepos.size,
                             stremioAddonCount = settingsState.stremioAddons.size,
                             mangaRepoCount = mangaState.repos.size,
                             accent = accent,
+                            onAccent = onAccent,
                             onBack = ::navigateUp,
                             onNavigate = { page = it }
                         )
@@ -1213,13 +1230,198 @@ private fun SettingsRootContent(
 @Composable
 private fun ExtensionsHubContent(
     settings: AnisuUiRedesignSettings,
+    extensionRepoDesign: ExtensionRepoDesignStyle,
     pluginRepoCount: Int,
     stremioAddonCount: Int,
     mangaRepoCount: Int,
     accent: Color,
+    onAccent: Color,
     onBack: () -> Unit,
     onNavigate: (AuraSettingsRoute) -> Unit
 ) {
+    val themeColors = KestrelTheme.colors
+    var searchQuery by remember { mutableStateOf("") }
+
+    if (extensionRepoDesign == ExtensionRepoDesignStyle.COMPACT_HUB) {
+        val compactEngines = listOf(
+            Triple(Icons.Outlined.Extension, "Stream Repos", "$pluginRepoCount repos") to AuraSettingsRoute.REPO_INSTALLS,
+            Triple(Icons.Outlined.Explore, "Browse Hub", "Discover") to AuraSettingsRoute.BROWSE_REPOSITORY,
+            Triple(Icons.Outlined.Extension, "Kizaku (.zaku)", "Repositories") to AuraSettingsRoute.KIZAKU_REPOS,
+            Triple(Icons.Rounded.Widgets, "Stremio", "$stremioAddonCount addons") to AuraSettingsRoute.STREMIO_ADDONS,
+            Triple(Icons.Outlined.MenuBook, "Manga & Novel", "$mangaRepoCount repos") to AuraSettingsRoute.MANGA_NOVEL_HUB,
+            Triple(Icons.Outlined.AutoStories, "Web Scraper", "Custom sites") to AuraSettingsRoute.UNIVERSAL_SCRAPER,
+            Triple(Icons.Outlined.Dns, "Home Servers", "Jellyfin / Plex") to AuraSettingsRoute.HOME_SERVERS,
+            Triple(Icons.Outlined.ColorLens, "Visual Packs", "KestrelPlug") to AuraSettingsRoute.KESTREL_PLUG
+        ).filter { (meta, _) ->
+            searchQuery.isBlank() ||
+                meta.second.contains(searchQuery, ignoreCase = true) ||
+                meta.third.contains(searchQuery, ignoreCase = true)
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 76.dp, start = 16.dp, end = 16.dp, bottom = 112.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search extensions & sources…", color = themeColors.textSecondary, fontSize = 14.sp) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(24.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = themeColors.textPrimary,
+                        unfocusedTextColor = themeColors.textPrimary,
+                        focusedBorderColor = accent,
+                        unfocusedBorderColor = themeColors.borderSubtle,
+                        focusedContainerColor = themeColors.surfaceLow,
+                        unfocusedContainerColor = themeColors.surfaceLow
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            item {
+                AnisuFrostedCard(
+                    blurSettings = settings.frostedBlur,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+                        .clickable { onNavigate(AuraSettingsRoute.REPO_INSTALLS) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(accent),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Outlined.Extension, null, tint = onAccent, modifier = Modifier.size(20.dp))
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("All sources & management", color = themeColors.textPrimary, fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "$pluginRepoCount stream repos · $stremioAddonCount addons · $mangaRepoCount manga repos",
+                                color = themeColors.textSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = accent)
+                    }
+                }
+            }
+
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    listOf(
+                        Triple(Icons.Outlined.Explore, "Repos", "$pluginRepoCount") to AuraSettingsRoute.REPO_INSTALLS,
+                        Triple(Icons.Outlined.Extension, "Browse", "Hub") to AuraSettingsRoute.BROWSE_REPOSITORY,
+                        Triple(Icons.Outlined.AutoStories, "Scrape", "Site") to AuraSettingsRoute.UNIVERSAL_SCRAPER
+                    ).forEach { (meta, route) ->
+                        AnisuFrostedCard(
+                            blurSettings = settings.frostedBlur,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { onNavigate(route) }
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(accent.copy(alpha = 0.16f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(meta.first, null, tint = accent, modifier = Modifier.size(16.dp))
+                                    }
+                                    Text(meta.third, color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Text(meta.second, color = themeColors.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                SettingsSectionLabel("ENGINES & SOURCES")
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    compactEngines.chunked(2).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            rowItems.forEach { (meta, route) ->
+                                AnisuFrostedCard(
+                                    blurSettings = settings.frostedBlur,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { onNavigate(route) }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .clip(CircleShape)
+                                                .background(accent.copy(alpha = 0.14f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(meta.first, null, tint = accent, modifier = Modifier.size(18.dp))
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = meta.second,
+                                                color = themeColors.textPrimary,
+                                                fontSize = 13.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = meta.third,
+                                                color = themeColors.textSecondary,
+                                                fontSize = 11.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if (rowItems.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        AnisuFrostedTopBar(title = "Extensions", onBack = onBack, blurSettings = settings.frostedBlur)
+        return
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 76.dp, start = 16.dp, end = 16.dp, bottom = 112.dp),
@@ -1467,7 +1669,10 @@ private fun ThemeSettingsContent(
     onBack: () -> Unit,
     onUpdate: ((AnisuUiRedesignSettings) -> AnisuUiRedesignSettings) -> Unit,
     onSelectAppThemeMode: (AppThemeMode) -> Unit,
-    onSelectAppFont: (TvAppFont) -> Unit
+    onSelectAppFont: (TvAppFont) -> Unit,
+    onToggleAmoledBlack: (Boolean) -> Unit,
+    onSetUiScale: (Float) -> Unit,
+    onSelectExtensionRepoDesign: (ExtensionRepoDesignStyle) -> Unit
 ) {
     val presetEmojis = listOf("❄️", "🌸", "✨", "🔥", "💫", "🦋", "🍁", "⭐", "💜", "🌙", "🫧", "💎")
     var customEmojiText by remember(settings.customEffectEmoji) { mutableStateOf(settings.customEffectEmoji) }
@@ -1513,9 +1718,12 @@ private fun ThemeSettingsContent(
                     SettingsToggleRow(
                         title = "AMOLED black",
                         subtitle = "Pure black background instead of dark slate",
-                        checked = settings.amoledBlack,
+                        checked = settings.amoledBlack || appAppearance.amoledBlack,
                         accent = accent,
-                        onCheckedChange = { v -> onUpdate { it.copy(amoledBlack = v) } },
+                        onCheckedChange = { v ->
+                            onUpdate { it.copy(amoledBlack = v) }
+                            onToggleAmoledBlack(v)
+                        },
                         innerPadding = false
                     )
                     HorizontalDivider(color = KestrelTheme.colors.borderSubtle)
@@ -1623,7 +1831,7 @@ private fun ThemeSettingsContent(
         }
 
         item {
-            SettingsSectionLabel("SYSTEM THEME & TYPOGRAPHY")
+            SettingsSectionLabel("THEME & BACKGROUND CUSTOMIZATION")
             AnisuFrostedCard(blurSettings = settings.frostedBlur, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Base theme mode", color = KestrelTheme.colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
@@ -1635,6 +1843,44 @@ private fun ThemeSettingsContent(
                                 accent = accent,
                                 onAccent = onAccent,
                                 onClick = { onSelectAppThemeMode(mode) }
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = KestrelTheme.colors.borderSubtle)
+                    val uiScale = appAppearance.appUiScale.coerceIn(0.85f, 1.20f)
+                    LabeledSliderRow(
+                        title = "Application UI Scale",
+                        subtitle = "Resize global text, cards, spacing & navigation scale cleanly",
+                        valueLabel = "${(uiScale * 100f).roundToInt()}%",
+                        value = uiScale,
+                        valueRange = 0.85f..1.20f,
+                        accent = accent,
+                        onValueChange = { raw ->
+                            val stepped = ((raw * 20f).roundToInt() / 20f).coerceIn(0.85f, 1.20f)
+                            onSetUiScale(stepped)
+                        }
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("Compact 90%" to 0.90f, "Default 100%" to 1.00f, "Large 110%" to 1.10f, "XL 120%" to 1.20f).forEach { (label, s) ->
+                            AuraChoicePill(
+                                label = label,
+                                selected = abs(uiScale - s) < 0.03f,
+                                accent = accent,
+                                onAccent = onAccent,
+                                onClick = { onSetUiScale(s) }
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = KestrelTheme.colors.borderSubtle)
+                    Text("Extension Repository Page Design", color = KestrelTheme.colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ExtensionRepoDesignStyle.entries.forEach { repoStyle ->
+                            AuraChoicePill(
+                                label = repoStyle.displayName,
+                                selected = appAppearance.extensionRepoDesign == repoStyle,
+                                accent = accent,
+                                onAccent = onAccent,
+                                onClick = { onSelectExtensionRepoDesign(repoStyle) }
                             )
                         }
                     }
@@ -1669,7 +1915,9 @@ private fun NavBarSettingsContent(
     onBack: () -> Unit,
     onUpdate: ((AnisuUiRedesignSettings) -> AnisuUiRedesignSettings) -> Unit,
     onSelectNavBarStyle: (NavBarStyleMode) -> Unit,
-    onToggleNavBarGlow: (Boolean) -> Unit
+    onToggleNavBarGlow: (Boolean) -> Unit,
+    onSetBottomMarginDp: (Int) -> Unit,
+    onSetNavBarScale: (Float) -> Unit
 ) {
     val nav = settings.navBar
     LazyColumn(
@@ -1722,16 +1970,46 @@ private fun NavBarSettingsContent(
                         onValueChange = { v -> onUpdate { it.copy(navBar = it.navBar.copy(opacityPercent = v.roundToInt())) } }
                     )
 
+                    val activeScale = customize.navBarScale.coerceIn(0.75f, 1.35f)
                     LabeledSliderRow(
                         title = "Navigation Bar Size",
                         subtitle = "Increase or decrease the height and icon size of the bottom nav bar",
-                        valueLabel = "${(nav.barScale * 100f).roundToInt()}%",
-                        value = nav.barScale,
+                        valueLabel = "${(activeScale * 100f).roundToInt()}%",
+                        value = activeScale,
                         valueRange = 0.75f..1.35f,
                         accent = accent,
                         onValueChange = { v ->
-                            onUpdate { it.copy(navBar = it.navBar.copy(barScale = v.coerceIn(0.75f, 1.35f))) }
+                            val clamped = ((v * 20f).roundToInt() / 20f).coerceIn(0.75f, 1.35f)
+                            onUpdate { it.copy(navBar = it.navBar.copy(barScale = clamped)) }
+                            onSetNavBarScale(clamped)
                         }
+                    )
+
+                    val activeMargin = customize.navBottomMarginDp.coerceIn(0, 32)
+                    LabeledSliderRow(
+                        title = "Bottom Edge Distance",
+                        subtitle = "Move the floating nav bar closer to the bottom edge (0 dp = flush bottom)",
+                        valueLabel = "$activeMargin dp",
+                        value = activeMargin.toFloat(),
+                        valueRange = 0f..32f,
+                        accent = accent,
+                        onValueChange = { v ->
+                            val dp = v.roundToInt().coerceIn(0, 32)
+                            onUpdate { it.copy(navBar = it.navBar.copy(bottomMarginDp = dp)) }
+                            onSetBottomMarginDp(dp)
+                        }
+                    )
+
+                    SettingsToggleRow(
+                        title = "Hikari bottom indicator line",
+                        subtitle = "Integrate Hikari's crisp white indicator bar into the navigation dock",
+                        checked = nav.hikariIndicatorStyle || customize.navBarStyle == NavBarStyleMode.HIKARI,
+                        accent = accent,
+                        onCheckedChange = { v ->
+                            onUpdate { it.copy(navBar = it.navBar.copy(hikariIndicatorStyle = v)) }
+                            onSelectNavBarStyle(if (v) NavBarStyleMode.HIKARI else NavBarStyleMode.ADAPTIVE)
+                        },
+                        innerPadding = false
                     )
 
                     SettingsToggleRow(
@@ -1883,6 +2161,9 @@ private fun LayoutSettingsContent(
     onSetHeroHeight: (Int) -> Unit,
     onToggleDynamicBg: (Boolean) -> Unit,
     onToggleVerticalEpisodes: (Boolean) -> Unit,
+    onSelectPhoneHeaderStyle: (PhoneHeaderStyle) -> Unit,
+    onToggleShowPosterTitles: (Boolean) -> Unit,
+    onToggleHikariPosterGlow: (Boolean) -> Unit,
     onOpenUiEditorStudio: () -> Unit
 ) {
     LazyColumn(
@@ -1983,6 +2264,21 @@ private fun LayoutSettingsContent(
                                 onSetHeroHeight((565f * clamped).roundToInt().coerceIn(420, 680))
                             }
                         )
+                        Text("Phone home header design", color = KestrelTheme.colors.textPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PhoneHeaderStyle.entries.forEach { hStyle ->
+                                AuraChoicePill(
+                                    label = hStyle.displayName,
+                                    selected = customize.phoneHeaderStyle == hStyle,
+                                    accent = accent,
+                                    onAccent = onAccent,
+                                    onClick = {
+                                        onSelectPhoneHeaderStyle(hStyle)
+                                        onUpdate { it.copy(phoneHeaderStyle = hStyle) }
+                                    }
+                                )
+                            }
+                        }
                         Text("Detail layout style", color = KestrelTheme.colors.textPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             DetailPageStyle.entries.forEach { style ->
@@ -1996,6 +2292,28 @@ private fun LayoutSettingsContent(
                             }
                         }
                     }
+                    HorizontalDivider(color = KestrelTheme.colors.borderSubtle)
+                    SettingsToggleRow(
+                        title = "Show poster titles",
+                        subtitle = "Display media titles on posters across Home, Search & Library",
+                        checked = customize.showPosterTitles && settings.showPosterTitles,
+                        accent = accent,
+                        onCheckedChange = { enabled ->
+                            onToggleShowPosterTitles(enabled)
+                            onUpdate { it.copy(showPosterTitles = enabled) }
+                        }
+                    )
+                    HorizontalDivider(color = KestrelTheme.colors.borderSubtle)
+                    SettingsToggleRow(
+                        title = "Hikari highlighted posters",
+                        subtitle = "Soft monochrome luminance glow around posters preserving artwork",
+                        checked = customize.hikariPosterGlow || settings.hikariPosterGlow,
+                        accent = accent,
+                        onCheckedChange = { enabled ->
+                            onToggleHikariPosterGlow(enabled)
+                            onUpdate { it.copy(hikariPosterGlow = enabled) }
+                        }
+                    )
                 }
             }
         }
@@ -2464,15 +2782,20 @@ private fun LanguageSettingsContent(
     AnisuFrostedTopBar(title = "Language", onBack = onBack, blurSettings = settings.frostedBlur)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HomeLayoutSettingsContent(
     settings: AnisuUiRedesignSettings,
     customize: com.kestrel.domain.model.AppCustomizeSettings,
     accent: Color,
+    onAccent: Color,
     onBack: () -> Unit,
     onUpdate: ((AnisuUiRedesignSettings) -> AnisuUiRedesignSettings) -> Unit,
     onToggleStreamingServices: (Boolean) -> Unit,
-    onToggleProviderButton: (Boolean) -> Unit
+    onToggleProviderButton: (Boolean) -> Unit,
+    onSelectPhoneHeaderStyle: (PhoneHeaderStyle) -> Unit,
+    onToggleShowPosterTitles: (Boolean) -> Unit,
+    onToggleHikariPosterGlow: (Boolean) -> Unit
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -2480,9 +2803,49 @@ private fun HomeLayoutSettingsContent(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            SettingsSectionLabel("HOME CONTROLS")
+            SettingsSectionLabel("HOME CONTROLS & POSTERS")
             AnisuFrostedCard(blurSettings = settings.frostedBlur, modifier = Modifier.fillMaxWidth()) {
                 Column {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Phone header style", color = KestrelTheme.colors.textPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PhoneHeaderStyle.entries.forEach { hStyle ->
+                                AuraChoicePill(
+                                    label = hStyle.displayName,
+                                    selected = customize.phoneHeaderStyle == hStyle,
+                                    accent = accent,
+                                    onAccent = onAccent,
+                                    onClick = {
+                                        onSelectPhoneHeaderStyle(hStyle)
+                                        onUpdate { it.copy(phoneHeaderStyle = hStyle) }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = KestrelTheme.colors.borderSubtle)
+                    SettingsToggleRow(
+                        title = "Show poster titles",
+                        subtitle = "Display media titles on poster cards across supported rows",
+                        checked = customize.showPosterTitles && settings.showPosterTitles,
+                        accent = accent,
+                        onCheckedChange = { enabled ->
+                            onToggleShowPosterTitles(enabled)
+                            onUpdate { it.copy(showPosterTitles = enabled) }
+                        }
+                    )
+                    HorizontalDivider(color = KestrelTheme.colors.borderSubtle)
+                    SettingsToggleRow(
+                        title = "Hikari highlighted posters",
+                        subtitle = "Soft monochrome luminance glow around posters without altering artwork",
+                        checked = customize.hikariPosterGlow || settings.hikariPosterGlow,
+                        accent = accent,
+                        onCheckedChange = { enabled ->
+                            onToggleHikariPosterGlow(enabled)
+                            onUpdate { it.copy(hikariPosterGlow = enabled) }
+                        }
+                    )
+                    HorizontalDivider(color = KestrelTheme.colors.borderSubtle)
                     SettingsToggleRow(
                         title = "Show provider switcher",
                         subtitle = "Quick provider selector next to the notification bell",

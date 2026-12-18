@@ -1097,8 +1097,6 @@ private fun AuraReaderHubScreen(
     onContinueNovelChapter: (extensionId: String, sourceId: String, novelUrl: String, chapterUrl: String) -> Unit
 ) {
     var readerMode by rememberSaveable { mutableStateOf(0) } // 0 = Manga, 1 = Novel
-    var mangaProviderPickerNonce by remember { mutableIntStateOf(0) }
-    var novelProviderPickerNonce by remember { mutableIntStateOf(0) }
 
     // Ensure ZERO purple/violet effects in Manga & Novel interfaces while respecting Kestrel's theme
     val readerSettings = remember(settings) {
@@ -1202,13 +1200,7 @@ private fun AuraReaderHubScreen(
                             .clip(CircleShape)
                             .background(pillBg)
                             .border(1.dp, pillBorder, CircleShape)
-                            .clickable {
-                                if (readerMode == 0) {
-                                    mangaProviderPickerNonce++
-                                } else {
-                                    novelProviderPickerNonce++
-                                }
-                            }
+                            .clickable(onClick = onOpenSources)
                             .padding(horizontal = 12.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1218,12 +1210,12 @@ private fun AuraReaderHubScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Extension,
-                                contentDescription = "Select Provider",
+                                contentDescription = "Manage Extensions",
                                 tint = syncedReaderColors.accent,
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = "Sources",
+                                text = "Manage",
                                 color = sourcesTextColor,
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -1244,8 +1236,7 @@ private fun AuraReaderHubScreen(
                             onOpenProvider = onOpenMangaProvider,
                             appDeviceMode = AppDeviceMode.PHONE,
                             includeStatusBarPadding = false,
-                            showTopHeader = false,
-                            providerPickerNonce = mangaProviderPickerNonce
+                            showTopHeader = false
                         )
                     } else {
                         NovelCatalogScreen(
@@ -1254,8 +1245,7 @@ private fun AuraReaderHubScreen(
                             onContinueChapter = onContinueNovelChapter,
                             onOpenProvider = onOpenNovelProvider,
                             includeStatusBarPadding = false,
-                            showTopHeader = false,
-                            providerPickerNonce = novelProviderPickerNonce
+                            showTopHeader = false
                         )
                     }
                 }

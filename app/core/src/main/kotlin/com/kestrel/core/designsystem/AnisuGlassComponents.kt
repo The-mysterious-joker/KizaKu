@@ -642,10 +642,16 @@ fun AnisuFloatingGlassNavBar(
         label = "aura_nav_bar_bounce"
     )
 
+    val bottomMarginDp by animateDpAsState(
+        targetValue = navSettings.bottomMarginDp.coerceIn(0, 32).dp,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+        label = "aura_nav_bottom_margin"
+    )
+
     Box(
         modifier = modifier
             .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 14.dp)
+            .padding(horizontal = 14.dp, vertical = bottomMarginDp)
             .graphicsLayer {
                 translationY = translateY.toPx()
                 alpha = barAlpha
@@ -660,6 +666,7 @@ fun AnisuFloatingGlassNavBar(
                 .fillMaxWidth()
                 .height(barHeightDp)
         ) {
+            val isHikariStyle = navSettings.hikariIndicatorStyle
             // Layer 1: Clipped Frosted Glass Pill Background
             Box(
                 modifier = Modifier
@@ -673,13 +680,16 @@ fun AnisuFloatingGlassNavBar(
                     .clip(containerShape)
                     .background(
                         Brush.verticalGradient(
-                            colors = if (isLightTheme) {
-                                listOf(
+                            colors = when {
+                                isHikariStyle -> listOf(
+                                    Color(0xFF1A1F2B).copy(alpha = (containerAlpha + 0.30f).coerceAtMost(0.95f)),
+                                    Color(0xFF0E1118).copy(alpha = (containerAlpha + 0.36f).coerceAtMost(0.98f))
+                                )
+                                isLightTheme -> listOf(
                                     Color(0xFFFFFFFF).copy(alpha = (containerAlpha + 0.28f).coerceAtMost(0.96f)),
                                     Color(0xFFF1F5F9).copy(alpha = (containerAlpha + 0.34f).coerceAtMost(0.98f))
                                 )
-                            } else {
-                                listOf(
+                                else -> listOf(
                                     Color(0xFF212632).copy(alpha = (containerAlpha + 0.14f).coerceAtMost(0.86f)),
                                     Color(0xFF0E1117).copy(alpha = (containerAlpha + 0.26f).coerceAtMost(0.94f))
                                 )
@@ -808,14 +818,22 @@ fun AnisuFloatingGlassNavBar(
                         // Translucent frosted liquid glass body
                         .background(
                             Brush.verticalGradient(
-                                colorStops = arrayOf(
-                                    0.0f to Color.White.copy(alpha = if (isBigBox) (0.34f + 0.14f * expandProgress) else 0.18f),
-                                    0.38f to (if (colorSwatch == AnisuColorSwatch.WHITE) Color.White else accentColor)
-                                        .copy(alpha = if (isBigBox) (0.28f + 0.12f * expandProgress) else 0.22f),
-                                    0.78f to (if (colorSwatch == AnisuColorSwatch.WHITE) Color(0xFFD8E4FF) else secondaryAccent)
-                                        .copy(alpha = if (isBigBox) (0.18f + 0.08f * expandProgress) else 0.14f),
-                                    1.0f to Color.White.copy(alpha = if (isBigBox) (0.14f + 0.10f * expandProgress) else 0.06f)
-                                )
+                                colorStops = if (isLightTheme && !isHikariStyle) {
+                                    arrayOf(
+                                        0.0f to accentColor.copy(alpha = 0.14f + 0.08f * expandProgress),
+                                        0.5f to accentColor.copy(alpha = 0.20f + 0.08f * expandProgress),
+                                        1.0f to secondaryAccent.copy(alpha = 0.12f)
+                                    )
+                                } else {
+                                    arrayOf(
+                                        0.0f to Color.White.copy(alpha = if (isBigBox) (0.34f + 0.14f * expandProgress) else 0.18f),
+                                        0.38f to (if (colorSwatch == AnisuColorSwatch.WHITE) Color.White else accentColor)
+                                            .copy(alpha = if (isBigBox) (0.28f + 0.12f * expandProgress) else 0.22f),
+                                        0.78f to (if (colorSwatch == AnisuColorSwatch.WHITE) Color(0xFFD8E4FF) else secondaryAccent)
+                                            .copy(alpha = if (isBigBox) (0.18f + 0.08f * expandProgress) else 0.14f),
+                                        1.0f to Color.White.copy(alpha = if (isBigBox) (0.14f + 0.10f * expandProgress) else 0.06f)
+                                    )
+                                }
                             )
                         )
                         // Crisp specular top glass dome reflection
@@ -842,6 +860,22 @@ fun AnisuFloatingGlassNavBar(
                         )
                 )
 
+                // Integrated Hikari-style crisp white indicator line anchored inside the bar along the active slot
+                if (isHikariStyle) {
+                    val lineWidth = (pillWidthDp * 0.44f).coerceIn(22.dp, 36.dp)
+                    val lineX = pillStartDp + ((pillWidthDp - lineWidth) / 2f)
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .zIndex(4f)
+                            .offset(x = lineX, y = (-4).dp)
+                            .width(lineWidth)
+                            .height((3f * barScale.coerceIn(0.8f, 1.25f)).dp)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                    )
+                }
+
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
@@ -864,7 +898,11 @@ fun AnisuFloatingGlassNavBar(
                             label = "tab_scale_$index"
                         )
                         val iconOffsetY by animateDpAsState(
-                            targetValue = if (selected && isDragging) (-2).dp else 0.dp,
+                            targetValue = when {
+                                selected && isDragging -> (-2).dp
+                                selected && isHikariStyle -> (-2).dp
+                                else -> 0.dp
+                            },
                             animationSpec = spring(dampingRatio = 0.52f, stiffness = 420f),
                             label = "tab_lift_$index"
                         )
@@ -885,7 +923,13 @@ fun AnisuFloatingGlassNavBar(
                             Icon(
                                 imageVector = tab.icon,
                                 contentDescription = tab.label,
-                                tint = if (selected) activeIconColor else if (isLightTheme) Color(0xFF475569) else Color.White.copy(alpha = 0.64f),
+                                tint = when {
+                                    isHikariStyle && selected -> Color.White
+                                    isHikariStyle -> Color.White.copy(alpha = 0.56f)
+                                    selected -> activeIconColor
+                                    isLightTheme -> Color(0xFF475569)
+                                    else -> Color.White.copy(alpha = 0.64f)
+                                },
                                 modifier = Modifier
                                     .size(iconSizeDp)
                                     .graphicsLayer {

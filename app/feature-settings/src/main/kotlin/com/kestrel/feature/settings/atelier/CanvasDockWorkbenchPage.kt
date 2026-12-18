@@ -150,10 +150,10 @@ fun CanvasDockWorkbenchPage(
                                 AtelierPrefixIcon(icon = tab.iconVector(), accent = accent, sizeDp = 36.dp)
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(tab.displayLabel, color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(tab.displayLabel, color = KestrelTheme.colors.textPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
                                     Text(
                                         text = if (tab.isOptionalExtra) "Optional quick tab · Direct access" else "Core navigation tab",
-                                        color = Color.White.copy(alpha = 0.54f),
+                                        color = KestrelTheme.colors.textSecondary,
                                         fontSize = 11.5.sp
                                     )
                                 }
@@ -173,7 +173,7 @@ fun CanvasDockWorkbenchPage(
                                     Icon(
                                         Icons.Rounded.ArrowUpward,
                                         "Move up",
-                                        tint = if (idx > 0) Color.White else Color.White.copy(alpha = 0.22f),
+                                        tint = if (idx > 0) KestrelTheme.colors.textPrimary else KestrelTheme.colors.textMuted,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -193,7 +193,7 @@ fun CanvasDockWorkbenchPage(
                                     Icon(
                                         Icons.Rounded.ArrowDownward,
                                         "Move down",
-                                        tint = if (idx < dock.visibleTabs.lastIndex) Color.White else Color.White.copy(alpha = 0.22f),
+                                        tint = if (idx < dock.visibleTabs.lastIndex) KestrelTheme.colors.textPrimary else KestrelTheme.colors.textMuted,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -245,7 +245,7 @@ fun CanvasDockWorkbenchPage(
                                     AtelierPrefixIcon(icon = tab.iconVector(), accent = accent, sizeDp = 36.dp)
                                     Spacer(Modifier.width(12.dp))
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(tab.displayLabel, color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(tab.displayLabel, color = KestrelTheme.colors.textPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
                                         Text(
                                             text = when (tab) {
                                                 AtelierNavTabId.EXTENSIONS -> "Pin Extensions & Repositories directly to bottom dock"
@@ -253,7 +253,7 @@ fun CanvasDockWorkbenchPage(
                                                 AtelierNavTabId.MUSIC -> "Pin Aura Music player directly from Profile to dock"
                                                 else -> "Tap to add back to bottom dock"
                                             },
-                                            color = Color.White.copy(alpha = 0.56f),
+                                            color = KestrelTheme.colors.textSecondary,
                                             fontSize = 11.5.sp
                                         )
                                     }
@@ -269,7 +269,7 @@ fun CanvasDockWorkbenchPage(
                 item {
                     AtelierCardGroup {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            Text("Navigation Bar Style", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Navigation Bar Style", color = KestrelTheme.colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.height(8.dp))
                             AtelierSegmentedBar(
                                 options = AtelierNavBarPreset.entries.map { it to it.displayLabel },
@@ -326,7 +326,7 @@ fun CanvasDockWorkbenchPage(
                 item {
                     AtelierCardGroup {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            Text("Resume Shelf Card Style", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Resume Shelf Card Style", color = KestrelTheme.colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.height(8.dp))
                             AtelierSegmentedBar(
                                 options = AtelierHistoryCardPreset.entries.map { it to it.displayLabel },
@@ -335,7 +335,7 @@ fun CanvasDockWorkbenchPage(
                                 onSelect = { p -> KestrelAtelierStore.updateCanvasDock { it.copy(resumeCardPreset = p) } }
                             )
                             Spacer(Modifier.height(14.dp))
-                            Text("Featured Hero Stage Style", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Featured Hero Stage Style", color = KestrelTheme.colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.height(8.dp))
                             AtelierSegmentedBar(
                                 options = AtelierCarouselPreset.entries.map { it to it.displayLabel },
@@ -344,7 +344,7 @@ fun CanvasDockWorkbenchPage(
                                 onSelect = { p -> KestrelAtelierStore.updateCanvasDock { it.copy(carouselPreset = p) } }
                             )
                             Spacer(Modifier.height(14.dp))
-                            Text("Settings Surface Style", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Settings Surface Style", color = KestrelTheme.colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.height(8.dp))
                             AtelierSegmentedBar(
                                 options = AtelierSettingsTilePreset.entries.map { it to it.displayLabel },
@@ -353,7 +353,7 @@ fun CanvasDockWorkbenchPage(
                                 onSelect = { p -> KestrelAtelierStore.updateCanvasDock { it.copy(settingsTilePreset = p) } }
                             )
                             Spacer(Modifier.height(14.dp))
-                            Text("Prefix Icon Container Shape", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Prefix Icon Container Shape", color = KestrelTheme.colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.height(8.dp))
                             Row(
                                 modifier = Modifier
@@ -367,10 +367,10 @@ fun CanvasDockWorkbenchPage(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(12.dp))
-                                            .background(if (selected) accent.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.05f))
+                                            .background(if (selected) accent.copy(alpha = 0.18f) else KestrelTheme.colors.surface)
                                             .border(
                                                 1.dp,
-                                                if (selected) accent else Color.White.copy(alpha = 0.08f),
+                                                if (selected) accent else KestrelTheme.colors.borderSubtle,
                                                 RoundedCornerShape(12.dp)
                                             )
                                             .clickable {
@@ -382,20 +382,20 @@ fun CanvasDockWorkbenchPage(
                                             modifier = Modifier
                                                 .size(28.dp)
                                                 .clip(atelierIconShapeFor(shapeOption))
-                                                .background(if (selected) accent else Color.White.copy(alpha = 0.22f)),
+                                                .background(if (selected) accent else KestrelTheme.colors.surfaceHigh),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Box(
                                                 modifier = Modifier
                                                     .size(8.dp)
                                                     .clip(CircleShape)
-                                                    .background(if (selected) onAccent else Color.White)
+                                                    .background(if (selected) onAccent else KestrelTheme.colors.textPrimary)
                                             )
                                         }
                                         Spacer(Modifier.height(4.dp))
                                         Text(
                                             text = shapeOption.displayLabel,
-                                            color = Color.White,
+                                            color = KestrelTheme.colors.textPrimary,
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Medium
                                         )

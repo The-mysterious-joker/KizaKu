@@ -122,7 +122,8 @@ fun defaultAtelierHiddenTabs(): List<AtelierNavTabId> = listOf(
 enum class AtelierNavBarPreset(val displayLabel: String) {
     AURA_GLASS("Aura Glass"),
     DYNAMIC_CAPSULE("Dynamic Capsule"),
-    EDGE_DOCK("Edge Dock")
+    EDGE_DOCK("Edge Dock"),
+    HIKARI("Hikari")
 }
 
 @Serializable
@@ -171,6 +172,7 @@ data class CanvasDockConfig(
     val navBarPreset: AtelierNavBarPreset = AtelierNavBarPreset.AURA_GLASS,
     val translucentNav: Boolean = true,
     val navBottomMarginDp: Int = 14,
+    val navBarScale: Float = 1.0f,
     val classicHeaderBar: Boolean = false,
     val showResumeShelf: Boolean = true,
     val resumeCardPreset: AtelierHistoryCardPreset = AtelierHistoryCardPreset.CLASSIC_STRIP,
@@ -215,7 +217,9 @@ data class PosterShowcaseConfig(
     val titleMaxLines: Int = 2,
     val showRatingBadge: Boolean = true,
     val showProviderBadge: Boolean = false,
-    val highlightedPosterCarousel: Boolean = false
+    val highlightedPosterCarousel: Boolean = false,
+    val showPosterTitles: Boolean = true,
+    val hikariPosterGlow: Boolean = false
 )
 
 // ==================== 4. DETAIL STAGE DESIGNER ====================

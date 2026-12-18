@@ -90,9 +90,12 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.kestrel.core.designsystem.GlassSearchField
 import com.kestrel.core.designsystem.KestrelTheme
+import com.kestrel.core.designsystem.hikariPosterGlow
 import com.kestrel.core.designsystem.kestrelNavClearance
 import com.kestrel.core.designsystem.posterReveal
+import com.kestrel.core.designsystem.rememberHikariPosterGlowColor
 import com.kestrel.core.designsystem.rememberKestrelFling
 import com.kestrel.core.designsystem.rememberKestrelImageRequest
 import com.kestrel.core.network.KestrelCookieJar
@@ -111,12 +114,11 @@ private val NovelAccentSoft: Color @Composable get() = rememberMangaThemeColors(
 private val NovelOnAccent: Color @Composable get() = rememberMangaThemeColors().onAccent
 
 /**
- * Clean, focused Novel Home Hub.
+ * Direct Novel Provider Selection Page.
  *
  * - Uses [rememberMangaThemeColors] so zero purple accents or gradients appear.
- * - Does NOT display novel catalog feeds or inline provider lists directly on the home screen.
- * - Selecting any novel provider in the Sources picker opens the dedicated
- *   [MangaProviderBrowseScreen] (Popular, Latest, Search, and paginated listing).
+ * - Displays all installed Novel providers directly as selectable items using lazy rendering.
+ * - Clicking any provider opens its dedicated [MangaProviderBrowseScreen].
  */
 @Composable
 fun NovelCatalogScreen(
@@ -126,40 +128,26 @@ fun NovelCatalogScreen(
     onOpenProvider: (sourceId: String, sourceName: String) -> Unit = { _, _ -> },
     includeStatusBarPadding: Boolean = true,
     showTopHeader: Boolean = true,
-    providerPickerNonce: Int = 0,
+    @Suppress("UNUSED_PARAMETER") providerPickerNonce: Int = 0,
     viewModel: NovelCatalogViewModel = hiltViewModel()
 ) {
     val colors = rememberMangaThemeColors()
+    val posterDisplay = KestrelTheme.posterDisplay
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var showProviderSheet by remember { mutableStateOf(false) }
+    var filterQuery by rememberSaveable { mutableStateOf("") }
     var webViewSolverUrl by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(providerPickerNonce) {
-        if (providerPickerNonce > 0) {
-            showProviderSheet = true
-        }
-    }
-
-    val activeWebViewUrl = remember(state.selectedSourceId, state.installedNovelPlugins, state.error) {
-        val selectedPlugin = state.selectedSourceId?.let { sel ->
-            state.installedNovelPlugins.firstOrNull { ext ->
-                ext.id == sel || ext.sources.any { it.id == sel }
-            }
-        }
-        val selectedBase = selectedPlugin?.sources
-            ?.firstOrNull { it.baseUrl.startsWith("http", ignoreCase = true) }
-            ?.baseUrl
-            ?.trim()
-        val fallbackBase = state.installedNovelPlugins
-            .asSequence()
-            .flatMap { it.sources.asSequence() }
-            .map { it.baseUrl.trim() }
-            .firstOrNull { it.startsWith("http", ignoreCase = true) }
-        selectedBase ?: fallbackBase
-    }
-
     val navClearance = kestrelNavClearance()
-    val hasPlugins = state.installedNovelPlugins.isNotEmpty()
+    val plugins = state.installedNovelPlugins
+    val filteredPlugins = remember(plugins, filterQuery) {
+        val q = filterQuery.trim().lowercase(Locale.US)
+        if (q.isEmpty()) plugins
+        else plugins.filter {
+            it.name.lowercase(Locale.US).contains(q) ||
+                it.lang.lowercase(Locale.US).contains(q) ||
+                it.pluginKind.badge.lowercase(Locale.US).contains(q)
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -170,135 +158,398 @@ fun NovelCatalogScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .then(if (includeStatusBarPadding) Modifier.statusBarsPadding() else Modifier)
-                .padding(horizontal = 20.dp)
-                .padding(bottom = navClearance + 24.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Box(
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(colors.surfaceLow)
-                    .border(1.dp, colors.borderSubtle, RoundedCornerShape(22.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.MenuBook,
-                    contentDescription = null,
-                    tint = colors.accent,
-                    modifier = Modifier.size(34.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            Text(
-                text = "Light & Web Novels",
-                color = colors.textPrimary,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = if (hasPlugins) {
-                    "Choose a provider from Sources to browse Popular, Latest, or Search novels."
-                } else {
-                    "Install a novel plugin in Settings to start browsing and reading."
-                },
-                color = colors.textSecondary,
-                fontSize = 13.5.sp,
-                lineHeight = 20.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 12.dp)
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(colors.accent)
-                    .clickable {
-                        if (hasPlugins) {
-                            showProviderSheet = true
-                        } else {
-                            onOpenNovelSources()
-                        }
-                    }
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Extension,
-                    contentDescription = null,
-                    tint = colors.onAccent,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = if (hasPlugins) "Browse Novel Providers" else "Install Novel Sources",
-                    color = colors.onAccent,
-                    fontSize = 14.5.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            if (hasPlugins) {
-                Spacer(modifier = Modifier.height(10.dp))
+            if (showTopHeader) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(colors.surfaceLow)
-                        .border(1.dp, colors.borderSubtle, RoundedCornerShape(16.dp))
-                        .clickable(onClick = onOpenNovelSources)
-                        .padding(horizontal = 18.dp, vertical = 13.dp),
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Tune,
-                        contentDescription = null,
-                        tint = colors.textPrimary,
-                        modifier = Modifier.size(17.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Manage Novel Sources",
-                        color = colors.textPrimary,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.surfaceLow)
+                                .border(1.dp, colors.borderSubtle, RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.MenuBook,
+                                contentDescription = null,
+                                tint = colors.accent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = "Novels",
+                                color = colors.textPrimary,
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "${plugins.size} provider${if (plugins.size == 1) "" else "s"} ready",
+                                color = colors.textSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(colors.surfaceLow)
+                            .border(1.dp, colors.borderSubtle, CircleShape)
+                            .clickable(onClick = onOpenNovelSources)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Tune,
+                            contentDescription = "Manage Sources",
+                            tint = colors.textPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Manage",
+                            color = colors.textPrimary,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
-        }
 
-        if (showProviderSheet) {
-            NovelProviderSelectorSheet(
-                plugins = state.installedNovelPlugins,
-                selectedSourceId = state.selectedSourceId,
-                onSelectProvider = { sourceId, sourceName ->
-                    showProviderSheet = false
-                    onOpenProvider(sourceId, sourceName)
-                },
-                onOpenWebView = activeWebViewUrl?.let { url ->
-                    {
-                        showProviderSheet = false
-                        webViewSolverUrl = url
+            if (plugins.isEmpty() && state.continueReading.isEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp)
+                        .padding(bottom = navClearance + 24.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(68.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(colors.surfaceLow)
+                            .border(1.dp, colors.borderSubtle, RoundedCornerShape(20.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.MenuBook,
+                            contentDescription = null,
+                            tint = colors.accent,
+                            modifier = Modifier.size(32.dp)
+                        )
                     }
-                },
-                onManageSources = {
-                    showProviderSheet = false
-                    onOpenNovelSources()
-                },
-                onDismiss = { showProviderSheet = false }
-            )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        text = "No Novel Providers Configured",
+                        color = colors.textPrimary,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Add novel plugins in Extension Settings. Configured providers will appear directly here.",
+                        color = colors.textSecondary,
+                        fontSize = 13.5.sp,
+                        lineHeight = 20.sp,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(20.dp))
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colors.accent)
+                            .clickable(onClick = onOpenNovelSources)
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Tune,
+                            contentDescription = null,
+                            tint = colors.onAccent,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Text(
+                            text = "Manage Novel Sources in Settings",
+                            color = colors.onAccent,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            } else {
+                if (plugins.size > 3) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                    ) {
+                        GlassSearchField(
+                            value = filterQuery,
+                            onValueChange = { filterQuery = it },
+                            placeholder = "Filter ${plugins.size} novel providers…",
+                            onSearch = {},
+                            onClear = { filterQuery = "" }
+                        )
+                    }
+                }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    flingBehavior = rememberKestrelFling(),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 8.dp,
+                        bottom = navClearance + 24.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (state.continueReading.isNotEmpty() && filterQuery.isBlank()) {
+                        item(key = "novel_continue_header") {
+                            Text(
+                                text = "Continue Reading",
+                                color = colors.textPrimary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp)
+                            )
+                        }
+                        item(key = "novel_continue_list") {
+                            androidx.compose.foundation.lazy.LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                contentPadding = PaddingValues(vertical = 2.dp)
+                            ) {
+                                items(state.continueReading.take(12), key = { it.id }) { entry ->
+                                    val req = rememberKestrelImageRequest(entry.coverUrl, entry.coverHeaders, 240, 340)
+                                    val glow by rememberHikariPosterGlowColor(
+                                        imageUrl = entry.coverUrl,
+                                        enabled = posterDisplay.hikariGlow,
+                                        headers = entry.coverHeaders
+                                    )
+                                    Column(
+                                        modifier = Modifier
+                                            .width(108.dp)
+                                            .clickable {
+                                                val ch = entry.lastReadChapterUrl
+                                                if (!ch.isNullOrBlank()) {
+                                                    onContinueChapter(entry.extensionId, entry.sourceId, entry.mangaUrl, ch)
+                                                } else {
+                                                    onOpenNovel(
+                                                        MangaSummary(
+                                                            id = entry.id,
+                                                            extensionId = entry.extensionId,
+                                                            sourceId = entry.sourceId,
+                                                            url = entry.mangaUrl,
+                                                            title = entry.title,
+                                                            coverUrl = entry.coverUrl,
+                                                            coverHeaders = entry.coverHeaders,
+                                                            isNovel = true
+                                                        )
+                                                    )
+                                                }
+                                            },
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .aspectRatio(0.68f)
+                                                .hikariPosterGlow(
+                                                    glowColor = glow,
+                                                    cornerRadius = 11.dp,
+                                                    enabled = posterDisplay.hikariGlow
+                                                )
+                                                .clip(RoundedCornerShape(11.dp))
+                                                .background(colors.surfaceLow)
+                                                .border(
+                                                    1.dp,
+                                                    if (posterDisplay.hikariGlow) glow.copy(alpha = 0.55f) else colors.borderSubtle,
+                                                    RoundedCornerShape(11.dp)
+                                                )
+                                        ) {
+                                            if (req != null) {
+                                                AsyncImage(
+                                                    model = req,
+                                                    contentDescription = entry.title,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                            }
+                                        }
+                                        if (posterDisplay.showTitles) {
+                                            Text(
+                                                text = entry.title,
+                                                color = colors.textPrimary,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                        }
+                    }
+
+                    item(key = "novel_providers_header") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 2.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Novel Providers",
+                                color = colors.textPrimary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "${filteredPlugins.size} shown",
+                                color = colors.textMuted,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+
+                    if (filteredPlugins.isEmpty()) {
+                        item(key = "novel_filter_empty") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 32.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "No novel providers match \"$filterQuery\"",
+                                    color = colors.textSecondary,
+                                    fontSize = 13.5.sp
+                                )
+                            }
+                        }
+                    } else {
+                        items(filteredPlugins, key = { it.id }) { ext ->
+                            val resolvedId = ext.sources.firstOrNull()?.id?.ifBlank { ext.id } ?: ext.id
+                            val baseUrl = ext.sources.firstOrNull { it.baseUrl.startsWith("http", ignoreCase = true) }?.baseUrl
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(colors.surfaceLow)
+                                    .border(1.dp, colors.borderSubtle, RoundedCornerShape(16.dp))
+                                    .clickable { onOpenProvider(resolvedId, ext.name) }
+                                    .padding(horizontal = 14.dp, vertical = 13.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(colors.surface)
+                                        .border(1.dp, colors.borderSubtle, RoundedCornerShape(11.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.MenuBook,
+                                        contentDescription = null,
+                                        tint = colors.accent,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = ext.name,
+                                            color = colors.textPrimary,
+                                            fontSize = 14.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        if (ext.lang.isNotBlank()) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(colors.surfaceHigh)
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            ) {
+                                                Text(
+                                                    text = ext.lang.uppercase(Locale.US),
+                                                    color = colors.textSecondary,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Text(
+                                        text = ext.pluginKind.badge,
+                                        color = colors.textSecondary,
+                                        fontSize = 12.sp,
+                                        maxLines = 1
+                                    )
+                                }
+
+                                if (baseUrl != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.surface)
+                                            .border(1.dp, colors.borderSubtle, CircleShape)
+                                            .clickable { webViewSolverUrl = baseUrl },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Public,
+                                            contentDescription = "Open ${ext.name} in WebView",
+                                            tint = colors.textSecondary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                    contentDescription = "Open ${ext.name}",
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         webViewSolverUrl?.let { targetUrl ->
@@ -307,7 +558,6 @@ fun NovelCatalogScreen(
                 onDismiss = { webViewSolverUrl = null },
                 onDoneAndReload = {
                     webViewSolverUrl = null
-                    viewModel.refresh()
                 }
             )
         }
@@ -459,246 +709,7 @@ private fun NovelWebViewSolverDialog(
     }
 }
 
-@Composable
-private fun NovelProviderSelectorSheet(
-    plugins: List<MangaExtensionMetadata>,
-    selectedSourceId: String?,
-    onSelectProvider: (sourceId: String, sourceName: String) -> Unit,
-    onManageSources: () -> Unit,
-    onOpenWebView: (() -> Unit)? = null,
-    onDismiss: () -> Unit
-) {
-    val colors = rememberMangaThemeColors()
-    var filterQuery by remember { mutableStateOf("") }
-    val filteredPlugins = remember(plugins, filterQuery) {
-        val q = filterQuery.trim().lowercase(Locale.US)
-        if (q.isEmpty()) plugins
-        else plugins.filter {
-            it.name.lowercase(Locale.US).contains(q) ||
-                it.lang.lowercase(Locale.US).contains(q) ||
-                it.pluginKind.badge.lowercase(Locale.US).contains(q)
-        }
-    }
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(colors.surface)
-                .border(1.dp, colors.borderSubtle, RoundedCornerShape(22.dp))
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Novel Providers",
-                        color = colors.textPrimary,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "${plugins.size} installed novel source${if (plugins.size == 1) "" else "s"}",
-                        color = colors.textSecondary,
-                        fontSize = 12.sp
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(colors.surfaceLow)
-                        .border(1.dp, colors.borderSubtle, CircleShape)
-                        .clickable(onClick = onDismiss),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = "Close",
-                        tint = colors.textPrimary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
 
-            if (plugins.size > 5) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(colors.surfaceLow)
-                        .border(1.dp, colors.borderSubtle, RoundedCornerShape(14.dp))
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Search,
-                        contentDescription = null,
-                        tint = colors.textMuted,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    BasicTextField(
-                        value = filterQuery,
-                        onValueChange = { filterQuery = it },
-                        singleLine = true,
-                        textStyle = TextStyle(color = colors.textPrimary, fontSize = 13.5.sp),
-                        cursorBrush = SolidColor(NovelAccentBright),
-                        modifier = Modifier.weight(1f),
-                        decorationBox = { inner ->
-                            if (filterQuery.isEmpty()) {
-                                Text(
-                                    text = "Filter novel providers...",
-                                    color = colors.textMuted,
-                                    fontSize = 13.5.sp
-                                )
-                            }
-                            inner()
-                        }
-                    )
-                }
-            }
-
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 360.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                items(filteredPlugins, key = { it.id }) { ext ->
-                    val isSelected = selectedSourceId == ext.id ||
-                        ext.sources.any { it.id == selectedSourceId }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(
-                                if (isSelected) NovelAccent.copy(alpha = 0.18f)
-                                else colors.surfaceLow
-                            )
-                            .border(
-                                1.dp,
-                                if (isSelected) NovelAccentBright.copy(alpha = 0.55f) else colors.borderSubtle,
-                                RoundedCornerShape(14.dp)
-                            )
-                            .clickable {
-                                val resolvedId = ext.sources.firstOrNull()?.id?.ifBlank { ext.id } ?: ext.id
-                                onSelectProvider(resolvedId, ext.name)
-                            }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = ext.name,
-                                    color = colors.textPrimary,
-                                    fontSize = 14.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false)
-                                )
-                                if (ext.lang.isNotBlank()) {
-                                    Text(
-                                        text = ext.lang.uppercase(Locale.US),
-                                        color = colors.textMuted,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                            }
-                            Text(
-                                text = ext.pluginKind.badge,
-                                color = if (isSelected) NovelAccentBright else colors.textSecondary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1
-                            )
-                        }
-                        if (isSelected) {
-                            Icon(
-                                imageVector = Icons.Filled.Check,
-                                contentDescription = null,
-                                tint = NovelAccentBright,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (onOpenWebView != null) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(colors.surfaceLow)
-                        .border(1.dp, colors.borderSubtle, RoundedCornerShape(14.dp))
-                        .clickable(onClick = onOpenWebView)
-                        .padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Public,
-                        contentDescription = null,
-                        tint = colors.textPrimary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Open Active Source in WebView",
-                        color = colors.textPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(NovelAccent.copy(alpha = 0.16f))
-                    .border(1.dp, NovelAccentBright.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
-                    .clickable(onClick = onManageSources)
-                    .padding(vertical = 11.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Extension,
-                    contentDescription = null,
-                    tint = NovelAccentBright,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Manage Novel Sources",
-                    color = NovelAccentBright,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-    }
-}
 
 @Composable
 fun NovelDetailsScreen(

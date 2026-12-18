@@ -86,6 +86,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kestrel.core.designsystem.CinematicGreenSpinner
 import com.kestrel.core.designsystem.EmptyStateView
 import com.kestrel.core.designsystem.GlassChip
 import com.kestrel.core.designsystem.GlassCircleButton
@@ -103,17 +104,21 @@ import com.kestrel.core.designsystem.SectionHeader
 import com.kestrel.core.designsystem.StreamingServicesGlassBar
 import com.kestrel.core.designsystem.TrailerVideoLayer
 import com.kestrel.core.designsystem.WithoutPlatformOverscroll
+import com.kestrel.core.designsystem.hikariPosterGlow
 import com.kestrel.core.designsystem.kestrelNavClearance
 import com.kestrel.core.designsystem.rememberDynamicBackdropColor
+import com.kestrel.core.designsystem.rememberHikariPosterGlowColor
 import com.kestrel.core.designsystem.rememberIsTvLayout
 import com.kestrel.core.designsystem.rememberKestrelFadeRequest
 import com.kestrel.core.designsystem.posterReveal
 import com.kestrel.core.designsystem.rememberKestrelFling
 import com.kestrel.domain.model.AppCustomizeSettings
 import com.kestrel.domain.model.CatalogRow
+import com.kestrel.domain.model.HomeDiscoverType
 import com.kestrel.domain.model.LibraryEntry
 import com.kestrel.domain.model.MediaSummary
 import com.kestrel.domain.model.MediaType
+import com.kestrel.domain.model.PhoneHeaderStyle
 import com.kestrel.domain.model.RepoType
 import com.kestrel.domain.model.StreamingServiceFilter
 import com.kestrel.domain.model.UiLayoutMode
@@ -373,6 +378,38 @@ fun HomeScreen(
                                 onOpenMedia = onOpenMedia,
                                 onToggleWatchlist = { item -> viewModel.toggleWatchlist(item, null) }
                             )
+                        } else if (customizeSettings.phoneHeaderStyle == PhoneHeaderStyle.SHIOPA_SHOWCASE) {
+                            ShiopaShowcaseHeader(
+                                items = heroItems,
+                                heroDetails = state.heroDetails,
+                                favoriteIds = homeWatchlistKeys.map { it.substringAfter(':') }.toSet(),
+                                activeProviderName = state.selectedProviderId?.let { providersById[it]?.name },
+                                unreadNotificationCount = 0,
+                                accent = colors.accent,
+                                onAccent = colors.onAccent,
+                                activeDiscoverType = when (feedFilter) {
+                                    HomeFeedFilter.MOVIES -> HomeDiscoverType.MOVIES
+                                    HomeFeedFilter.SERIES -> HomeDiscoverType.TV_SHOWS
+                                    HomeFeedFilter.ANIME -> HomeDiscoverType.ANIME
+                                    HomeFeedFilter.ALL -> null
+                                },
+                                onSelectDiscoverType = { discoverType ->
+                                    onSelectFeedFilter(
+                                        when (discoverType) {
+                                            HomeDiscoverType.MOVIES -> HomeFeedFilter.MOVIES
+                                            HomeDiscoverType.TV_SHOWS -> HomeFeedFilter.SERIES
+                                            HomeDiscoverType.ANIME -> HomeFeedFilter.ANIME
+                                            else -> HomeFeedFilter.ALL
+                                        }
+                                    )
+                                },
+                                onOpenProviderPicker = onOpenProviders,
+                                onOpenNotifications = onOpenNotifications,
+                                onRequestHeroDetails = { item -> viewModel.requestHeroDetails(item) },
+                                onPlayMedia = onOpenMedia,
+                                onOpenDetails = onOpenMedia,
+                                onToggleFavorite = { item -> viewModel.toggleWatchlist(item, null) }
+                            )
                         } else if (plugState.isSoloSpotlightHeaderActive) {
                             PlugSplitSpotlightHeader(
                                 heroItems = heroItems,
@@ -623,7 +660,7 @@ fun HomeScreen(
                 if (isFeedService) {
                     if (feedRows.isEmpty()) {
                         if (serviceLoading) {
-                            item(key = "feed_loading") { PosterSkeletonRows(rowCount = 3) }
+                            item(key = "feed_loading") { PosterSkeletonRows(rowCount = 3, useCinematicPair = true) }
                         } else {
                             item(key = "feed_empty") {
                                 Box(modifier = Modifier.fillMaxWidth().height(260.dp)) {
@@ -674,9 +711,10 @@ fun HomeScreen(
                                     modifier = Modifier.fillMaxWidth().height(56.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    CircularProgressIndicator(
-                                        color = colors.accent,
-                                        modifier = Modifier.size(28.dp)
+                                    CinematicGreenSpinner(
+                                        size = 24.dp,
+                                        strokeWidth = 2.2.dp,
+                                        active = true
                                     )
                                 }
                             }
@@ -684,7 +722,7 @@ fun HomeScreen(
                     }
                 } else if ((state.isLoading || serviceLoading) && filteredRows.isEmpty()) {
                     item(key = "loading") {
-                        PosterSkeletonRows(rowCount = 3)
+                        PosterSkeletonRows(rowCount = 3, useCinematicPair = true)
                     }
                 } else if (filteredRows.isEmpty()) {
                     item(key = "empty_rows") {
@@ -731,7 +769,7 @@ fun HomeScreen(
         }
 
         // Clean Top Bar (Kizaku brand + Search + Provider Select dropdown) — never overlap Studio header
-        val studioHeaderRendered = customizeSettings.studio.enabled && heroItems.isNotEmpty()
+        val studioHeaderRendered = (customizeSettings.studio.enabled || customizeSettings.phoneHeaderStyle == PhoneHeaderStyle.SHIOPA_SHOWCASE) && heroItems.isNotEmpty()
         if (!isModern && !studioHeaderRendered) {
             val activeProviderLabel = state.selectedProviderId?.let { providersById[it]?.name }
                 ?.takeIf { it.isNotBlank() } ?: "Providers"
@@ -903,8 +941,15 @@ private fun LandscapeCatalogCard(
     onClick: () -> Unit
 ) {
     val colors = KestrelTheme.colors
+    val posterDisplay = KestrelTheme.posterDisplay
+    val imageUrl = item.backdropUrl ?: item.posterUrl
+    val glowColor by rememberHikariPosterGlowColor(
+        imageUrl = imageUrl,
+        enabled = posterDisplay.hikariGlow,
+        headers = item.posterHeaders
+    )
     val req = rememberKestrelFadeRequest(
-        url = item.backdropUrl ?: item.posterUrl,
+        url = imageUrl,
         headers = item.posterHeaders,
         width = LANDSCAPE_REQUEST_WIDTH,
         height = LANDSCAPE_REQUEST_HEIGHT
@@ -920,6 +965,11 @@ private fun LandscapeCatalogCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
+                .hikariPosterGlow(
+                    glowColor = glowColor,
+                    cornerRadius = 14.dp,
+                    enabled = posterDisplay.hikariGlow
+                )
                 .clip(LandscapeCardShape)
                 .background(colors.surfaceLow)
                 .border(0.8.dp, colors.borderSubtle, LandscapeCardShape)
@@ -948,14 +998,16 @@ private fun LandscapeCatalogCard(
                 }
             }
         }
-        Text(
-            text = item.title,
-            color = colors.textPrimary,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        if (posterDisplay.showTitles) {
+            Text(
+                text = item.title,
+                color = colors.textPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
