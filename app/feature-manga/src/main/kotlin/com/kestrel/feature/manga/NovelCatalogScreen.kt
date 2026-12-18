@@ -336,34 +336,28 @@ fun NovelCatalogScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 contentPadding = PaddingValues(vertical = 2.dp)
                             ) {
-                                items(state.continueReading.take(12), key = { it.id }) { entry ->
-                                    val req = rememberKestrelImageRequest(entry.coverUrl, entry.coverHeaders, 240, 340)
+                                items(state.continueReading.take(12), key = { it.mangaId }) { entry ->
+                                    val req = rememberKestrelImageRequest(entry.coverUrl, emptyMap(), 240, 340)
                                     val glow by rememberHikariPosterGlowColor(
                                         imageUrl = entry.coverUrl,
                                         enabled = posterDisplay.hikariGlow,
-                                        headers = entry.coverHeaders
+                                        headers = emptyMap()
                                     )
                                     Column(
                                         modifier = Modifier
                                             .width(108.dp)
                                             .clickable {
-                                                val ch = entry.lastReadChapterUrl
-                                                if (!ch.isNullOrBlank()) {
-                                                    onContinueChapter(entry.extensionId, entry.sourceId, entry.mangaUrl, ch)
-                                                } else {
-                                                    onOpenNovel(
-                                                        MangaSummary(
-                                                            id = entry.id,
-                                                            extensionId = entry.extensionId,
-                                                            sourceId = entry.sourceId,
-                                                            url = entry.mangaUrl,
-                                                            title = entry.title,
-                                                            coverUrl = entry.coverUrl,
-                                                            coverHeaders = entry.coverHeaders,
-                                                            isNovel = true
-                                                        )
+                                                onOpenNovel(
+                                                    MangaSummary(
+                                                        id = entry.mangaId,
+                                                        extensionId = entry.extensionId,
+                                                        sourceId = entry.sourceId,
+                                                        sourceName = entry.sourceName,
+                                                        title = entry.title,
+                                                        url = entry.url,
+                                                        coverUrl = entry.coverUrl
                                                     )
-                                                }
+                                                )
                                             },
                                         verticalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
