@@ -1,0 +1,237 @@
+name: Android CI
+
+on:
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: 'Which APK(s) to build (both = release + debug on two parallel runners)'
+        type: choice
+        options: [both, release, debug]
+        default: both
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+# A newer push cancels the older still-running build instead of queueing behind it.
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build (${{ matrix.variant }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Release and debug are built on TWO SEPARATE runners at the same time. That keeps the wall
+    # time at ~10 min (instead of ~20) and gives each Gradle JVM the whole machine, so the old
+    # "OutOfMemoryError: Java heap space" in :app:packageDebug cannot happen any more.
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON(github.event.inputs.variant == 'release' && '["release"]' || github.event.inputs.variant == 'debug' && '["debug"]' || '["release","debug"]') }}
+    permissions:
+      contents: write   # needed to create the draft release with the APKs
+    env:
+      CLOUDSTREAM_COMMIT: a28e6468f54cfe420feebd205d3d21d08ed0cde8
+      VARIANT: ${{ matrix.variant }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Restore CloudStream local-m2
+        id: cache-m2
+        uses: actions/cache/restore@v4
+        with:
+          path: local-m2
+          key: cloudstream-lib-${{ env.CLOUDSTREAM_COMMIT }}
+
+      - name: Publish pinned CloudStream library
+        if: steps.cache-m2.outputs.cache-hit != 'true'
+        run: bash scripts/fetch-cloudstream-lib.sh || (sleep 20 && bash scripts/fetch-cloudstream-lib.sh)
+
+      - name: Save CloudStream local-m2
+        if: steps.cache-m2.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: local-m2
+          key: cloudstream-lib-${{ env.CLOUDSTREAM_COMMIT }}
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.13
+
+      # Signing key from GitHub Secrets (Settings -> Secrets and variables -> Actions).
+      # Missing secrets = build still works (falls back to app/debug.keystore).
+      - name: Fetch sherpa-onnx AAR (Offline Hindi AI Dubbing Engine)
+        run: |
+          mkdir -p app/libs
+          if [ ! -f app/libs/sherpa-onnx.aar ] || [ ! -s app/libs/sherpa-onnx.aar ]; then
+            curl -L --fail --retry 5 --retry-delay 10 --connect-timeout 30 --max-time 600               -o app/libs/sherpa-onnx.aar               https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-1.13.8.aar
+          fi
+          ls -lh app/libs/sherpa-onnx.aar
+
+      - name: Prepare signing key
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/kestrel-release.keystore"
+            {
+              echo "KESTREL_KEYSTORE_PATH=$RUNNER_TEMP/kestrel-release.keystore"
+              echo "KESTREL_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+              echo "KESTREL_KEY_ALIAS=$KEY_ALIAS"
+              echo "KESTREL_KEY_PASSWORD=$KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+            echo "Signing with the private release key from Secrets."
+          else
+            echo "No signing secrets found - using the fallback debug.keystore."
+          fi
+
+      # One variant per runner (see matrix above). Lint-vital is skipped for release because the
+      # "Tests and Lint" workflow already covers it.
+      - name: Build ${{ matrix.variant }} APK
+        shell: bash
+        run: |
+          FLAGS="--no-daemon --parallel --build-cache --stacktrace"
+          if [ "$VARIANT" = "release" ]; then
+            gradle assembleRelease $FLAGS -x lintVitalRelease -x lintVitalAnalyzeRelease -x lintVitalReportRelease 2>&1 | tee build.log
+          else
+            gradle assembleDebug $FLAGS 2>&1 | tee build.log
+          fi
+
+      - name: Build error summary
+        if: failure()
+        shell: bash
+        run: |
+          {
+            echo "## Build errors"
+            echo '```'
+            grep -nE "^e: |What went wrong|Execution failed|Caused by|FAILURE:" build.log | head -60 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload build.log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-${{ matrix.variant }}
+          path: build.log
+          if-no-files-found: ignore
+
+      - name: Upload RELEASE APK (armeabi-v7a / 32-bit) - recommended
+        if: matrix.variant == 'release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: kestrel-release-armeabi-v7a
+          path: app/build/outputs/apk/release/*armeabi-v7a*.apk
+          if-no-files-found: error
+
+      - name: Upload RELEASE APK (arm64-v8a / 64-bit) - recommended
+        if: matrix.variant == 'release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: kestrel-release-arm64-v8a
+          path: app/build/outputs/apk/release/*arm64-v8a*.apk
+          if-no-files-found: error
+
+      - name: Upload DEBUG APK (armeabi-v7a / 32-bit)
+        if: always() && matrix.variant == 'debug'
+        uses: actions/upload-artifact@v4
+        with:
+          name: kestrel-debug-armeabi-v7a
+          path: app/build/outputs/apk/debug/*armeabi-v7a*.apk
+          if-no-files-found: ignore
+
+      - name: Upload DEBUG APK (arm64-v8a / 64-bit)
+        if: always() && matrix.variant == 'debug'
+        uses: actions/upload-artifact@v4
+        with:
+          name: kestrel-debug-arm64-v8a
+          path: app/build/outputs/apk/debug/*arm64-v8a*.apk
+          if-no-files-found: ignore
+
+      # ─────────────────────────────────────────────────────────────────────────────
+      # DRAFT RELEASE = your private test copy of the APKs (only repo collaborators can see it).
+      # 1) Download the APK from Releases -> "Draft" and test it on your device.
+      # 2) Happy? Run Actions -> "Publish Release" (or press "Publish release" on the draft).
+      #    The SAME tested APK files become public - nothing is rebuilt.
+      # Skipped on pull requests. If it fails, the normal APK artifacts above are still there.
+      # ─────────────────────────────────────────────────────────────────────────────
+      - name: Create DRAFT release with APKs (test first, publish later)
+        if: success() && github.event_name != 'pull_request' && matrix.variant == 'release'
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION_NAME="$(grep -m1 '^val appVersionName' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')"
+          TAG="v${VERSION_NAME}"
+
+          # A public release with this version already exists -> do not touch it.
+          if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" > /dev/null 2>&1; then
+            echo "::warning::Release ${TAG} is already public. Raise appVersionName in app/build.gradle.kts to get a new draft."
+            exit 0
+          fi
+
+          # Remove the older draft(s) of this version so only the newest test build remains.
+          for id in $(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq ".[] | select(.draft == true and .tag_name == \"${TAG}\") | .id"); do
+            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/${id}" > /dev/null
+          done
+
+          STAGE="${RUNNER_TEMP}/release-apks"
+          rm -rf "$STAGE"; mkdir -p "$STAGE"
+          count=0
+          for f in app/build/outputs/apk/release/*.apk; do
+            case "$f" in
+              *armeabi-v7a*) abi="armeabi-v7a" ;;
+              *arm64-v8a*)   abi="arm64-v8a" ;;
+              *) continue ;;
+            esac
+            cp "$f" "${STAGE}/Kizaku-${VERSION_NAME}-${abi}.apk"
+            count=$((count + 1))
+          done
+          if [ "$count" -eq 0 ]; then
+            echo "::error::No release APK found to attach."
+            exit 1
+          fi
+
+          # Release notes = the "## [VERSION]" section of CHANGELOG.md. This text is what the
+          # Releases / Packages page and the in-app update dialog show as the changelog.
+          NOTES_FILE="${RUNNER_TEMP}/release-notes.md"
+          awk -v v="$VERSION_NAME" '
+            /^## \[/ { if (found) exit; if (index($0, "[" v "]")) { found = 1; next } }
+            found { print }
+          ' CHANGELOG.md > "$NOTES_FILE" || true
+          if [ ! -s "$NOTES_FILE" ]; then
+            echo "Test build #${GITHUB_RUN_NUMBER} (commit ${GITHUB_SHA::7}). Install and test, then publish." > "$NOTES_FILE"
+          fi
+
+          gh release create "$TAG" "$STAGE"/*.apk \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft \
+            --target "$GITHUB_SHA" \
+            --title "Kizaku ${VERSION_NAME}" \
+            --notes-file "$NOTES_FILE"
+
+          {
+            echo "## Draft release ready: ${TAG}"
+            echo "Releases -> **Draft** -> download the APK and test it."
+            echo "To go public: Actions -> **Publish Release** -> Run workflow, tag \`${TAG}\`."
+          } >> "$GITHUB_STEP_SUMMARY"

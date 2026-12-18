@@ -1,0 +1,618 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.kestrel.feature.settings
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DashboardCustomize
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Dock
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.HourglassTop
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PlayCircleOutline
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.RoundedCorner
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.ViewCarousel
+import androidx.compose.material.icons.outlined.WaterDrop
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.kestrel.core.designsystem.KestrelLiquidGlassTokens
+import com.kestrel.core.designsystem.KestrelTheme
+import com.kestrel.core.designsystem.kestrelNavClearance
+import com.kestrel.core.designsystem.kestrelSettingsGlass
+import com.kestrel.domain.model.KestrelPlugCatalog
+import com.kestrel.domain.model.KestrelPlugCategory
+import com.kestrel.domain.model.KestrelPlugPack
+import com.kestrel.domain.model.KestrelPlugState
+import com.kestrel.domain.model.KestrelUiSlot
+import com.kestrel.domain.model.LiquidGlassColorPack
+import java.util.Locale
+import kotlin.math.roundToInt
+
+private enum class PlugSortMode(val label: String) {
+    INSTALLED("Installed"),
+    AZ("A - Z"),
+    TYPE("Type")
+}
+
+@Composable
+internal fun KestrelPlugPage(
+    plugState: KestrelPlugState,
+    downloadingPackIds: Set<String>,
+    onBack: () -> Unit,
+    onOpenStreamSources: () -> Unit,
+    onRefreshCatalog: () -> Unit,
+    onDownloadPack: (String) -> Unit,
+    onApplyPack: (String) -> Unit,
+    onDisableGlass: () -> Unit,
+    onUninstallPack: (String) -> Unit,
+    onFrostIntensityChange: (Float) -> Unit,
+    onResetAllPacks: () -> Unit
+) {
+    val navClearance = kestrelNavClearance()
+    var searchQuery by remember { mutableStateOf("") }
+    var sortMode by remember { mutableStateOf(PlugSortMode.INSTALLED) }
+    var selectedSlot by remember { mutableStateOf<KestrelUiSlot?>(null) }
+    val availableSlots = remember {
+        listOf(
+            KestrelUiSlot.HEADER_UI,
+            KestrelUiSlot.PLAYER_CONTROL_UI,
+            KestrelUiSlot.BUFFERING_UI
+        )
+    }
+    var refreshSpinCount by remember { mutableIntStateOf(0) }
+    val refreshRotation by animateFloatAsState(
+        targetValue = refreshSpinCount * 360f,
+        animationSpec = tween(durationMillis = 520, easing = LinearEasing),
+        label = "plugRefreshRotation"
+    )
+
+    val colors = KestrelTheme.colors
+    // Follow the app's active theme (pure OLED black by default) instead of forcing tinted glass
+    val previewGlass = KestrelTheme.liquidGlass
+
+    val filteredPacks = remember(searchQuery, sortMode, selectedSlot, plugState) {
+        val q = searchQuery.trim().lowercase(Locale.US)
+        val base = KestrelPlugCatalog.allPacks.filter { pack ->
+            val matchesSlot = selectedSlot == null || pack.uiPack?.slot == selectedSlot
+            val matchesQuery = q.isEmpty() ||
+                pack.title.lowercase(Locale.US).contains(q) ||
+                pack.description.lowercase(Locale.US).contains(q) ||
+                pack.subCategoryLabel.lowercase(Locale.US).contains(q)
+            matchesSlot && matchesQuery
+        }
+        when (sortMode) {
+            PlugSortMode.INSTALLED -> base.sortedWith(
+                compareByDescending<KestrelPlugPack> { it.id in plugState.downloadedPackIds }
+                    .thenBy { it.category != KestrelPlugCategory.UI_PACK }
+            )
+            PlugSortMode.AZ -> base.sortedBy { it.title.lowercase(Locale.US) }
+            PlugSortMode.TYPE -> base.sortedWith(
+                compareBy<KestrelPlugPack> { it.category.ordinal }
+                    .thenBy { it.uiPack?.slot?.ordinal ?: 0 }
+                    .thenBy { it.title.lowercase(Locale.US) }
+            )
+        }
+    }
+
+    val packRows = remember(filteredPacks) { filteredPacks.chunked(2) }
+
+    Box(modifier = Modifier.fillMaxSize().background(colors.canvas)) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 12.dp,
+                bottom = navClearance + 28.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Top Bar: Glass Circular Back Orb + Centered "App Mode" Title
+            item(key = "plug_header") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .kestrelSettingsGlass(tokens = previewGlass, cornerRadius = 22.dp, elevated = true)
+                            .clickable(onClick = onBack),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
+                            contentDescription = "Back",
+                            tint = KestrelTheme.colors.textPrimary,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                    Text(
+                        text = "App Mode",
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = KestrelTheme.colors.textPrimary,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                }
+            }
+
+            // Full-width "Refresh catalog" Glass Pill
+            item(key = "plug_refresh") {
+                PlugWideGlassButton(
+                    tokens = previewGlass,
+                    onClick = {
+                        refreshSpinCount++
+                        onRefreshCatalog()
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Refresh,
+                        contentDescription = null,
+                        tint = KestrelTheme.colors.textPrimary,
+                        modifier = Modifier
+                            .size(19.dp)
+                            .graphicsLayer { rotationZ = refreshRotation }
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Refresh catalog",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = KestrelTheme.colors.textPrimary
+                    )
+                }
+            }
+
+            // Full-width Frosted Search Pill
+            item(key = "plug_search") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .clip(CircleShape)
+                        .kestrelSettingsGlass(tokens = previewGlass, cornerRadius = 25.dp)
+                ) {
+                    TextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        modifier = Modifier.fillMaxSize(),
+                        singleLine = true,
+                        textStyle = TextStyle(fontSize = 15.sp, color = KestrelTheme.colors.textPrimary),
+                        placeholder = {
+                            Text(
+                                text = "Search header, player & buffering packs",
+                                color = KestrelTheme.colors.textPrimary.copy(alpha = 0.55f),
+                                fontSize = 14.sp
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.Search,
+                                contentDescription = null,
+                                tint = KestrelTheme.colors.textPrimary.copy(alpha = 0.72f),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Close,
+                                        contentDescription = "Clear",
+                                        tint = KestrelTheme.colors.textPrimary.copy(alpha = 0.75f),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        },
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            cursorColor = KestrelTheme.colors.accent
+                        )
+                    )
+                }
+            }
+
+            // Full-width "Install Stream source" Glass Pill
+            item(key = "plug_stream_source") {
+                PlugWideGlassButton(
+                    tokens = previewGlass,
+                    onClick = onOpenStreamSources
+                ) {
+                    Text(
+                        text = "Install Stream source",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = KestrelTheme.colors.textPrimary
+                    )
+                }
+            }
+
+            // Sort Row 1: Installed · A - Z · Type
+            item(key = "plug_sort_row") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PlugSortMode.entries.forEach { mode ->
+                        PlugFilterPill(
+                            label = mode.label,
+                            selected = sortMode == mode,
+                            tokens = previewGlass,
+                            onClick = { sortMode = mode }
+                        )
+                    }
+                }
+            }
+
+            // Category Row 2: All · Header UI · Player Controls · Buffering UI
+            item(key = "plug_category_row") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PlugFilterPill(
+                        label = "All",
+                        selected = selectedSlot == null,
+                        tokens = previewGlass,
+                        onClick = { selectedSlot = null }
+                    )
+                    availableSlots.forEach { slot ->
+                        PlugFilterPill(
+                            label = slot.badgeLabel,
+                            selected = selectedSlot == slot,
+                            tokens = previewGlass,
+                            onClick = { selectedSlot = slot }
+                        )
+                    }
+                }
+            }
+
+            // 2-Column Glass Pack Cards Grid
+            if (packRows.isEmpty()) {
+                item(key = "plug_empty") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(22.dp))
+                            .kestrelSettingsGlass(tokens = previewGlass, cornerRadius = 22.dp)
+                            .padding(vertical = 28.dp, horizontal = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "No matching App Mode packs",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = KestrelTheme.colors.textPrimary
+                        )
+                    }
+                }
+            } else {
+                items(
+                    count = packRows.size,
+                    key = { idx -> "plug_row_${packRows[idx].joinToString("_") { it.id }}" }
+                ) { rowIdx ->
+                    val rowPacks = packRows[rowIdx]
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        rowPacks.forEach { pack ->
+                            PlugPackCard(
+                                pack = pack,
+                                isDownloaded = pack.id in plugState.downloadedPackIds,
+                                isDownloading = pack.id in downloadingPackIds,
+                                isActive = plugState.isPackActive(pack),
+                                tokens = previewGlass,
+                                onDownload = { onDownloadPack(pack.id) },
+                                onApply = { onApplyPack(pack.id) },
+                                onUninstall = { onUninstallPack(pack.id) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (rowPacks.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+
+            // Bottom Full-Width "Reset all packs" Pill
+            item(key = "plug_reset_all") {
+                Spacer(modifier = Modifier.height(6.dp))
+                PlugWideGlassButton(
+                    tokens = previewGlass,
+                    onClick = onResetAllPacks
+                ) {
+                    Text(
+                        text = "Reset all packs",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = KestrelTheme.colors.textPrimary
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlugWideGlassButton(
+    tokens: KestrelLiquidGlassTokens,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .clip(CircleShape)
+            .kestrelSettingsGlass(tokens = tokens, cornerRadius = 25.dp, elevated = true)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun PlugFilterPill(
+    label: String,
+    selected: Boolean,
+    tokens: KestrelLiquidGlassTokens,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .height(38.dp)
+            .clip(CircleShape)
+            .kestrelSettingsGlass(
+                tokens = tokens,
+                cornerRadius = 19.dp,
+                elevated = selected,
+                accentTint = if (selected) KestrelTheme.colors.accent else null
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            fontSize = 13.5.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) KestrelTheme.colors.accent else KestrelTheme.colors.textSecondary,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun PlugPackCard(
+    pack: KestrelPlugPack,
+    isDownloaded: Boolean,
+    isDownloading: Boolean,
+    isActive: Boolean,
+    tokens: KestrelLiquidGlassTokens,
+    onDownload: () -> Unit,
+    onApply: () -> Unit,
+    onUninstall: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val swatch = Color(pack.swatchHex)
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(24.dp))
+            .kestrelSettingsGlass(
+                tokens = tokens,
+                cornerRadius = 24.dp,
+                elevated = isActive,
+                accentTint = if (isActive) swatch else null
+            )
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = pack.title,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = KestrelTheme.colors.textPrimary,
+                    maxLines = 2,
+                    lineHeight = 16.sp,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "${pack.subCategoryLabel} · ${pack.version}",
+                    fontSize = 11.sp,
+                    color = KestrelTheme.colors.textPrimary.copy(alpha = 0.68f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Text(
+            text = pack.description,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            color = KestrelTheme.colors.textPrimary.copy(alpha = 0.80f),
+            minLines = 2,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(38.dp)
+                    .clip(CircleShape)
+                    .kestrelSettingsGlass(
+                        tokens = tokens,
+                        cornerRadius = 19.dp,
+                        elevated = isActive || isDownloaded,
+                        accentTint = if (isActive) swatch else null
+                    )
+                    .clickable(enabled = !isDownloading) {
+                        if (!isDownloaded) onDownload() else onApply()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                when {
+                    isDownloading -> {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = KestrelTheme.colors.textPrimary
+                        )
+                    }
+                    isActive -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Check,
+                                contentDescription = null,
+                                tint = KestrelTheme.colors.textPrimary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "Applied",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = KestrelTheme.colors.textPrimary
+                            )
+                        }
+                    }
+                    isDownloaded -> {
+                        Text(
+                            text = "Apply",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = KestrelTheme.colors.textPrimary
+                        )
+                    }
+                    else -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Download,
+                                contentDescription = null,
+                                tint = KestrelTheme.colors.textPrimary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "Install",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = KestrelTheme.colors.textPrimary,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (isDownloaded && !isDownloading) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .kestrelSettingsGlass(tokens = tokens, cornerRadius = 19.dp)
+                        .clickable(onClick = onUninstall),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.DeleteOutline,
+                        contentDescription = "Remove pack",
+                        tint = KestrelTheme.colors.textPrimary.copy(alpha = 0.82f),
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+            }
+        }
+    }
+}
