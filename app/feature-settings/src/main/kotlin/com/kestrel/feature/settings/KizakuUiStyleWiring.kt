@@ -11,8 +11,29 @@ import com.kestrel.core.preferences.KestrelDownloadScreenStyle
 import com.kestrel.core.preferences.KestrelLandscapePlayerStyle
 import com.kestrel.core.preferences.KestrelPortraitPlayerStyle
 import com.kestrel.domain.model.AnisuUiRedesignSettings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Style
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /**
  * Call once in KestrelApplication.onCreate() or MainActivity.onCreate():
@@ -23,7 +44,7 @@ fun initializeKizakuAppUiStyles(context: Context) {
 }
 
 /**
- * Drop this SettingsNavRow inside AppearanceMenuContent in AnisuSettingsHubScreen.kt
+ * Drop this AppUiStyleFolderEntryRow inside AppearanceMenuContent in AnisuSettingsHubScreen.kt
  * right under "Detail Stage Designer", and add `APP_UI_STYLE` to `enum class AuraSettingsRoute`
  * mapping `AuraSettingsRoute.APP_UI_STYLE -> AppUiStyleSettingsPage(...)`:
  */
@@ -33,13 +54,43 @@ fun AppUiStyleFolderEntryRow(
     onOpenAppUiStyle: () -> Unit
 ) {
     val active = KestrelAppUiStyleStore.current
-    SettingsNavRow(
+    AppUiStyleNavRow(
         icon = Icons.Outlined.Style,
         title = "App UI Style",
         subtitle = "${active.detailUiStyle.displayName} · ${active.landscapePlayerStyle.displayName} · ${active.portraitPlayerStyle.displayName}",
         accent = accent,
         onClick = onOpenAppUiStyle
     )
+}
+
+@Composable
+private fun AppUiStyleNavRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    accent: Color,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(accent.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = title, tint = accent, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, color = KestrelTheme.colors.textPrimary, fontSize = 15.5.sp, fontWeight = FontWeight.Medium)
+            Text(subtitle, color = KestrelTheme.colors.textSecondary, fontSize = 12.5.sp, lineHeight = 16.sp)
+        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = KestrelTheme.colors.textMuted)
+    }
 }
 
 /**
