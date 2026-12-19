@@ -207,7 +207,6 @@ enum class AuraSettingsRoute {
     DOCK_FORGE,
     POSTER_FRAME_TUNER,
     DETAIL_STAGE_DESIGNER,
-    APP_UI_STYLE,
     SUBTITLES,
     PLAYER_LOOK,
     LANGUAGE,
@@ -312,7 +311,6 @@ fun AnisuSettingsHubScreen(
             AuraSettingsRoute.DOCK_FORGE,
             AuraSettingsRoute.POSTER_FRAME_TUNER,
             AuraSettingsRoute.DETAIL_STAGE_DESIGNER,
-            AuraSettingsRoute.APP_UI_STYLE,
             AuraSettingsRoute.SUBTITLES,
             AuraSettingsRoute.PLAYER_LOOK,
             AuraSettingsRoute.LANGUAGE -> AuraSettingsRoute.APPEARANCE
@@ -401,11 +399,6 @@ fun AnisuSettingsHubScreen(
                     settings = settings,
                     providerMedia = catalogRows.flatMap { it.items },
                     activeProviderName = activeProviderName ?: "Active Provider",
-                    onBack = ::navigateUp
-                )
-
-                AuraSettingsRoute.APP_UI_STYLE -> AppUiStyleSettingsPage(
-                    uiSettings = settings,
                     onBack = ::navigateUp
                 )
 
@@ -1613,11 +1606,6 @@ private fun AppearanceMenuContent(
                         subtitle = "Live Details screen editor, section order, tabs & backdrop blur",
                         accent = accent,
                         onClick = { onNavigate(AuraSettingsRoute.DETAIL_STAGE_DESIGNER) }
-                    )
-                    HorizontalDivider(color = KestrelTheme.colors.borderSubtle)
-                    AppUiStyleFolderEntryRow(
-                        accent = accent,
-                        onOpenAppUiStyle = { onNavigate(AuraSettingsRoute.APP_UI_STYLE) }
                     )
                 }
             }

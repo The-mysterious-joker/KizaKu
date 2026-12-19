@@ -11,7 +11,6 @@ import com.kestrel.core.designsystem.KestrelImageLoading
 import com.kestrel.core.designsystem.TvDisplayPerformanceController
 import com.kestrel.core.designsystem.isAndroidTvDevice
 import com.kestrel.core.perf.BackgroundThreadPriority
-import com.kestrel.core.preferences.KestrelAppUiStyleStore
 import com.kestrel.domain.repository.ExtensionRepository
 import com.kestrel.domain.repository.MangaRepository
 import com.kestrel.domain.repository.SmartNotificationRepository
@@ -51,7 +50,6 @@ class KestrelApplication : HikariApp() {
 
         KestrelImageLoading.install(this) { okHttpClient.get() }
         BackgroundThreadPriority.install(this)
-        KestrelAppUiStyleStore.initialize(this)
 
         val isTv = isAndroidTvDevice(this)
 
