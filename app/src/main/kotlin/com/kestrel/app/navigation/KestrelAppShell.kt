@@ -686,7 +686,8 @@ fun KestrelAppShell(
                     DetailsScreen(
                         onBack = { navController.popBackStack() },
                         onPlayStarted = { navController.navigate("player") },
-                        onOpenMedia = { media -> navController.navigate(detailsRoute(media.providerId, media.url)) }
+                        onOpenMedia = { media -> navController.navigate(detailsRoute(media.providerId, media.url)) },
+                        onOpenDownloads = { navigateToTopTab(KestrelRoute.Library.route) }
                     )
                 }
 

@@ -109,6 +109,9 @@ import com.kestrel.domain.model.ActorCredit
 import com.kestrel.domain.model.AnisuDetailsLayoutMode
 import com.kestrel.domain.model.UiLayoutMode
 import com.kestrel.domain.model.WatchlistBucket
+import com.kestrel.core.preferences.KestrelAppUiStyleStore
+import com.kestrel.core.preferences.KestrelDetailUiStyle
+import com.kestrel.core.preferences.KestrelDownloadScreenStyle
 import com.kestrel.domain.model.Episode
 import com.kestrel.domain.model.MediaDetails
 import com.kestrel.domain.model.MediaSummary
@@ -129,10 +132,12 @@ fun DetailsScreen(
     onBack: () -> Unit,
     onPlayStarted: () -> Unit,
     onOpenMedia: (MediaSummary) -> Unit = {},
+    onOpenDownloads: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: DetailsViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val appUiStyle by KestrelAppUiStyleStore.state.collectAsStateWithLifecycle()
     val colors = KestrelTheme.colors
     val glassState = rememberGlassState()
     val listState = rememberLazyListState()
@@ -261,7 +266,89 @@ fun DetailsScreen(
                 val useAnisuDetails = state.appCustomize.uiLayoutMode == UiLayoutMode.ANISU_GLASS &&
                     anisuSettings.detailsLayoutMode == AnisuDetailsLayoutMode.STREAMING
 
-                if (useAnisuDetails) {
+                val newDetailStyle = appUiStyle.detailUiStyle
+                if (newDetailStyle == KestrelDetailUiStyle.GLASS_CARD_STATS ||
+                    newDetailStyle == KestrelDetailUiStyle.CINEMA_3D_LOGO
+                ) {
+                    // ==================== KIZAKU NEW DETAIL PAGE STYLES ====================
+                    val styleContext = LocalContext.current
+                    var styleBucket by remember(isFavorite) {
+                        mutableStateOf(if (isFavorite) WatchlistBucket.FAVOURITES else null)
+                    }
+                    val styleDetails = remember(details, state.tmdbDetails) {
+                        mergeTmdbFallback(details, state.tmdbDetails)
+                    }
+                    val styleComments = remember(state.localComments, state.extended.comments) {
+                        state.localComments + state.extended.comments
+                    }
+                    val styleWebUrl = remember(styleDetails, state.extended) {
+                        viewModel.resolveProviderWebUrl(styleDetails, state.extended)
+                    }
+                    val styleOpenExternal: (String?) -> Unit = { url ->
+                        if (!url.isNullOrBlank() && url.startsWith("http")) {
+                            runCatching {
+                                styleContext.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        }
+                    }
+                    if (newDetailStyle == KestrelDetailUiStyle.GLASS_CARD_STATS) {
+                        GlassStatsDetailsScreen(
+                            details = styleDetails,
+                            extended = state.extended,
+                            isFavorite = isFavorite,
+                            savedBucket = styleBucket,
+                            isNotified = state.isTitleNotified,
+                            verticalEpisodeList = appUiStyle.verticalEpisodeList,
+                            comments = styleComments,
+                            onBack = onBack,
+                            onPlayEpisode = { ep -> viewModel.resolveForPlay(ep ?: primaryEpisode) },
+                            onDownloadEpisode = { ep -> viewModel.openDownloadPicker(ep ?: primaryEpisode) },
+                            onToggleFavorite = viewModel::toggleFavorite,
+                            onSelectListBucket = { bucket ->
+                                styleBucket = bucket
+                                if (!isFavorite) viewModel.toggleFavorite()
+                            },
+                            onToggleNotify = { viewModel.toggleTitleEpisodeNotify { _, _ -> } },
+                            onShare = {
+                                val link = styleWebUrl
+                                val text = if (link != null) "${details.title}\n$link" else details.title
+                                runCatching {
+                                    styleContext.startActivity(
+                                        Intent.createChooser(
+                                            Intent(Intent.ACTION_SEND)
+                                                .setType("text/plain")
+                                                .putExtra(Intent.EXTRA_TEXT, text),
+                                            null
+                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
+                            },
+                            onPostComment = { body -> viewModel.postComment("You", body) },
+                            onOpenRecommendation = onOpenMedia,
+                            onOpenCastPerson = viewModel::openCastFilmography,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        CinemaLogoDetailsScreen(
+                            details = styleDetails,
+                            extended = state.extended,
+                            isFavorite = isFavorite,
+                            verticalEpisodeList = appUiStyle.verticalEpisodeList,
+                            onBack = onBack,
+                            onPlayEpisode = { ep -> viewModel.resolveForPlay(ep ?: primaryEpisode) },
+                            onDownloadEpisode = { ep -> viewModel.openDownloadPicker(ep ?: primaryEpisode) },
+                            onToggleFavorite = viewModel::toggleFavorite,
+                            onMoreActions = { showMoreSheet = true },
+                            onOpenTrailer = { trailer -> styleOpenExternal(trailer.url) },
+                            onOpenRecommendation = onOpenMedia,
+                            onOpenCastPerson = viewModel::openCastFilmography,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                } else if (useAnisuDetails) {
                     // ==================== AURA GLASS STREAMING DETAILS SCREEN ====================
                     val anisuContext = LocalContext.current
                     var selectedBucket by remember(isFavorite) {
@@ -1154,7 +1241,45 @@ fun DetailsScreen(
             )
         }
 
-        if (state.isDownloadSheetOpen && state.details != null) {
+        if (state.isDownloadSheetOpen && state.details != null &&
+            appUiStyle.downloadScreenStyle == KestrelDownloadScreenStyle.SMART_TRANSFER
+        ) {
+            androidx.compose.ui.window.Dialog(
+                onDismissRequest = viewModel::dismissDownloadPicker,
+                properties = androidx.compose.ui.window.DialogProperties(
+                    usePlatformDefaultWidth = false,
+                    decorFitsSystemWindows = false
+                )
+            ) {
+                Box(modifier = Modifier.fillMaxSize().background(colors.canvas)) {
+                    SmartDownloadScreen(
+                        title = state.details!!.title,
+                        posterUrl = state.details!!.posterUrl,
+                        episode = state.downloadTargetEpisode,
+                        streams = state.downloadStreams,
+                        providers = state.downloadServerProgress,
+                        isResolving = state.isResolvingDownloads,
+                        completedCount = state.downloadCompletedCount,
+                        totalCount = state.downloadTotalCount,
+                        errorMessage = state.downloadError,
+                        onBack = viewModel::dismissDownloadPicker,
+                        onRefresh = viewModel::refreshDownloadSources,
+                        onOpenDownloadsManager = {
+                            viewModel.dismissDownloadPicker()
+                            onOpenDownloads()
+                        },
+                        onStartDownload = { source, quality, language, _, _, _, _ ->
+                            viewModel.startHighSpeedDownload(
+                                source = source,
+                                qualityLabel = quality,
+                                languageLabel = language,
+                                overrideEpisode = state.downloadTargetEpisode
+                            )
+                        }
+                    )
+                }
+            }
+        } else if (state.isDownloadSheetOpen && state.details != null) {
             ModalBottomSheet(
                 onDismissRequest = viewModel::dismissDownloadPicker,
                 containerColor = colors.surfaceLow.copy(alpha = 0.96f)
