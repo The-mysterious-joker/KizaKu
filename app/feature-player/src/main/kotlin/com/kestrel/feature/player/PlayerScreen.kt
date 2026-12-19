@@ -66,6 +66,17 @@ import com.kestrel.core.preferences.CinemaFrameFit
 import androidx.compose.ui.text.style.TextAlign
 import com.kestrel.core.preferences.CinemaConsoleConfig
 import com.kestrel.core.preferences.SubtitlePrefsStore
+import com.kestrel.core.preferences.KestrelAppUiStyleStore
+import com.kestrel.core.preferences.KestrelLandscapePlayerStyle
+import com.kestrel.core.preferences.KestrelPortraitPlayerStyle
+import com.kestrel.core.preferences.KestrelProgressSliderStyle
+import android.content.Intent
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
 import androidx.compose.material.icons.outlined.Translate
@@ -269,18 +280,33 @@ fun PlayerScreen(
     val configuration = LocalConfiguration.current
     val session = state.session
 
+    // App UI Style (Settings > Appearance > App UI Style) - live selection from the store.
+    val uiStyle by KestrelAppUiStyleStore.state.collectAsStateWithLifecycle()
+    // Stacked Stream Portrait is phone-only. The user can flip to fullscreen landscape and back.
+    val stackedPortraitActive = !isTvLayout &&
+        uiStyle.portraitPlayerStyle == KestrelPortraitPlayerStyle.STACKED_STREAM
+    var stackedLandscape by remember { mutableStateOf(false) }
+
     // Fullscreen immersive bars + orientation lock according to Player settings.
-    DisposableEffect(activity, state.orientationMode) {
+    DisposableEffect(activity, state.orientationMode, stackedPortraitActive, stackedLandscape) {
         val window = activity?.window
         val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
         controller?.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller?.hide(WindowInsetsCompat.Type.systemBars())
+        if (stackedPortraitActive && !stackedLandscape) {
+            controller?.show(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller?.hide(WindowInsetsCompat.Type.systemBars())
+        }
 
         if (activity != null) {
-            activity.requestedOrientation = when (state.orientationMode) {
-                PlayerOrientationMode.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                PlayerOrientationMode.AUTO -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            activity.requestedOrientation = when {
+                stackedPortraitActive && stackedLandscape -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                stackedPortraitActive -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                else -> when (state.orientationMode) {
+                    PlayerOrientationMode.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    PlayerOrientationMode.AUTO -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                }
             }
         }
 
@@ -309,8 +335,13 @@ fun PlayerScreen(
         return
     }
 
-    val isLandscapeLayout = state.orientationMode == PlayerOrientationMode.LANDSCAPE ||
-        configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val isLandscapeLayout = if (stackedPortraitActive) {
+        stackedLandscape
+    } else {
+        state.orientationMode == PlayerOrientationMode.LANDSCAPE ||
+            configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    }
+    val showStackedPortraitPage = stackedPortraitActive && !isLandscapeLayout
 
     var sheetMode by remember { mutableStateOf(PlayerSheetMode.NONE) }
     var tvPopup by remember { mutableStateOf(TvPlayerPopup.NONE) }
@@ -1236,6 +1267,121 @@ fun PlayerScreen(
         }
     } ?: session.selectedSource.extractorName
 
+    // ===== App UI Style wiring: shared state + actions for the new player styles =====
+    val styleScope = rememberCoroutineScope()
+    var showPosterEpisodes by remember { mutableStateOf(false) }
+    var showPlayerSettings by remember { mutableStateOf(false) }
+    var audioDelayMs by remember { mutableIntStateOf(0) }
+    var showAllSubtitleStreams by remember { mutableStateOf(false) }
+    var dedicatedSearchingOnline by remember { mutableStateOf(false) }
+    var dedicatedOnlineTracks by remember(session.details.id, session.selectedEpisode?.id) {
+        mutableStateOf<List<OnlineSubtitleTrack>>(emptyList())
+    }
+    val addonSubtitleTracks = remember(session.selectedSource.id, session.selectedEpisode?.id) {
+        (session.links.subtitles + session.selectedSource.subtitles).distinctBy { it.url }
+    }
+    val dedicatedMenuOpen = showPosterEpisodes || showPlayerSettings ||
+        (sheetMode == PlayerSheetMode.AUDIO && uiStyle.separateAudioMenu) ||
+        (sheetMode == PlayerSheetMode.SUBTITLES && uiStyle.separateSubtitleMenu) ||
+        (sheetMode == PlayerSheetMode.SOURCES && uiStyle.enhancedSourcesDrawer)
+    val useNewLandscapeHud = !isTvLayout && isLandscapeLayout &&
+        uiStyle.landscapePlayerStyle != KestrelLandscapePlayerStyle.KIZAKU_DEFAULT
+
+    val togglePlayPause: () -> Unit = {
+        interactionNonce++
+        if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+    }
+    val seekByMs: (Long) -> Unit = { deltaMs ->
+        interactionNonce++
+        val cur = exoPlayer.currentPosition.coerceAtLeast(0L)
+        val maxPos = durationMs.takeIf { it > 0L } ?: (cur + 60_000L)
+        val target = (cur + deltaMs).coerceIn(0L, maxPos)
+        exoPlayer.seekTo(target)
+        positionMs = target
+    }
+    val seekToFraction: (Float) -> Unit = { frac ->
+        interactionNonce++
+        if (durationMs > 0L) {
+            val target = (frac * durationMs).toLong().coerceIn(0L, durationMs)
+            exoPlayer.seekTo(target)
+            positionMs = target
+        }
+    }
+    val megaSkip: () -> Unit = {
+        interactionNonce++
+        val cur = exoPlayer.currentPosition.coerceAtLeast(0L)
+        val maxPos = durationMs.takeIf { it > 0L } ?: (cur + 90_000L)
+        val seg = activeSkipSegment
+        val target = if (seg != null && !seg.isHeuristic) {
+            seg.endMs.coerceAtMost(maxPos)
+        } else {
+            (cur + 85_000L).coerceAtMost(maxPos)
+        }
+        exoPlayer.seekTo(target)
+        positionMs = target
+    }
+    val openEpisodesMenu: () -> Unit = {
+        interactionNonce++
+        if (uiStyle.posterEpisodeListInPlayer && session.details.episodes.size > 1) {
+            showPosterEpisodes = true
+        } else {
+            sheetMode = PlayerSheetMode.MORE
+        }
+    }
+    val disableEmbeddedText: () -> Unit = {
+        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+            .buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+            .build()
+    }
+    val loadDedicatedSubtitle: (String, String, Map<String, String>) -> Unit = { label, url, headers ->
+        styleScope.launch {
+            val cues = runCatching {
+                KestrelOnlineSubtitleRepository(viewModel.okHttpClient)
+                    .downloadAndParseSubtitle(url, headers)
+            }.getOrNull().orEmpty()
+            if (cues.isEmpty()) {
+                Toast.makeText(context, "Subtitle could not be loaded", Toast.LENGTH_SHORT).show()
+            } else {
+                customSubtitleCues = cues
+                customSubtitleLabel = label
+                disableEmbeddedText()
+                sheetMode = PlayerSheetMode.NONE
+            }
+        }
+    }
+    // Back from fullscreen landscape returns to the stacked portrait page first.
+    BackHandler(
+        enabled = stackedPortraitActive && stackedLandscape &&
+            sheetMode == PlayerSheetMode.NONE && !dedicatedMenuOpen
+    ) {
+        stackedLandscape = false
+    }
+    val localSubtitleLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            styleScope.launch {
+                val raw = runCatching {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            input.readBytes().toString(Charsets.UTF_8)
+                        }.orEmpty()
+                    }
+                }.getOrDefault("")
+                val cues = parseSubtitleCues(raw)
+                if (cues.isEmpty()) {
+                    Toast.makeText(context, "Could not read this file (SRT / VTT supported)", Toast.LENGTH_SHORT).show()
+                } else {
+                    customSubtitleCues = cues
+                    customSubtitleLabel = "Local file"
+                    disableEmbeddedText()
+                    sheetMode = PlayerSheetMode.NONE
+                }
+            }
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -1335,8 +1481,8 @@ fun PlayerScreen(
                 }
             }
             .onSizeChanged { containerSize = it }
-            .pointerInput(isTvLayout, isControlsLocked, sheetMode, cinemaConfig.verticalEdgeSliders) {
-                if (isTvLayout || isControlsLocked || sheetMode != PlayerSheetMode.NONE || !cinemaConfig.verticalEdgeSliders) {
+            .pointerInput(isTvLayout, isControlsLocked, sheetMode, cinemaConfig.verticalEdgeSliders, showStackedPortraitPage) {
+                if (isTvLayout || isControlsLocked || showStackedPortraitPage || sheetMode != PlayerSheetMode.NONE || !cinemaConfig.verticalEdgeSliders) {
                     return@pointerInput
                 }
                 var dragMode = EdgeDragHud.NONE
@@ -1384,7 +1530,10 @@ fun PlayerScreen(
                 )
             }
             .clickable(interactionSource = clickInteraction, indication = null) {
-                if (sheetMode != PlayerSheetMode.NONE) {
+                if (showPosterEpisodes || showPlayerSettings) {
+                    showPosterEpisodes = false
+                    showPlayerSettings = false
+                } else if (sheetMode != PlayerSheetMode.NONE) {
                     sheetMode = PlayerSheetMode.NONE
                 } else {
                     controlsVisible = !controlsVisible
@@ -1393,6 +1542,7 @@ fun PlayerScreen(
             }
     ) {
         // Native ExoPlayer (SurfaceView on TV or HEVC fallback, TextureView on Phone).
+        val playerSurfaceContent: @Composable () -> Unit = {
         key(isTvLayout, forceSurfaceView) {
             AndroidView(
                 factory = { ctx ->
@@ -1430,6 +1580,47 @@ fun PlayerScreen(
                 },
                 modifier = Modifier.fillMaxSize()
             )
+        }
+        }
+
+        if (showStackedPortraitPage) {
+            KestrelStackedPortraitPlayerUi(
+                session = session,
+                sliderStyle = uiStyle.progressSliderStyle,
+                isPlaying = isPlaying,
+                controlsVisible = controlsVisible,
+                isLiked = plugInMyList,
+                positionMs = positionMs,
+                durationMs = durationMs,
+                videoSurface = playerSurfaceContent,
+                onToggleControls = {
+                    controlsVisible = !controlsVisible
+                    interactionNonce++
+                },
+                onBack = onBack,
+                onEnterLandscape = { stackedLandscape = true },
+                onTogglePlayPause = togglePlayPause,
+                onSeekByMs = seekByMs,
+                onSeekToFraction = seekToFraction,
+                onOpenDetails = onBack,
+                onOpenAudioMenu = { sheetMode = PlayerSheetMode.AUDIO },
+                onOpenSubtitleMenu = { sheetMode = PlayerSheetMode.SUBTITLES },
+                onDownload = {
+                    Toast.makeText(context, "Open the Details page to download", Toast.LENGTH_SHORT).show()
+                },
+                onToggleLike = { plugInMyList = !plugInMyList },
+                onOpenMore = { sheetMode = PlayerSheetMode.MORE },
+                onSelectSource = { src ->
+                    viewModel.selectStreamSource(src, exoPlayer.currentPosition)
+                },
+                onSelectEpisode = { ep ->
+                    if (ep.id != session.selectedEpisode?.id) {
+                        viewModel.playEpisode(ep)
+                    }
+                }
+            )
+        } else {
+            playerSurfaceContent()
         }
 
         LaunchedEffect(customSubtitleCues, exoPlayer) {
@@ -1563,7 +1754,7 @@ fun PlayerScreen(
         }
 
         // Center buffering spinner (when controls hidden or buffering during playback)
-        if (isBuffering && playerError == null && !showTvLoadingOverlay && (!controlsVisible || isControlsLocked)) {
+        if (isBuffering && playerError == null && !showTvLoadingOverlay && (!controlsVisible || isControlsLocked || showStackedPortraitPage)) {
             val activeBufferingPack = if (!isTvLayout) plugState.activeBufferingUiPack else null
             if (activeBufferingPack != null) {
                 PlugAnimatedBufferingOverlay(
@@ -1574,7 +1765,14 @@ fun PlayerScreen(
                 CircularProgressIndicator(
                     color = Color.White,
                     strokeWidth = 3.dp,
-                    modifier = Modifier.align(Alignment.Center)
+                    modifier = if (showStackedPortraitPage) {
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .statusBarsPadding()
+                            .padding(top = 52.dp + (configuration.screenWidthDp * 9 / 32).dp - 16.dp)
+                    } else {
+                        Modifier.align(Alignment.Center)
+                    }
                 )
             }
         }
@@ -2103,11 +2301,96 @@ fun PlayerScreen(
 
         // Main Phone Player HUD (when unlocked, non-TV layout, and drawer closed)
         AnimatedVisibility(
-            visible = !isTvLayout && controlsVisible && !isControlsLocked && sheetMode == PlayerSheetMode.NONE,
+            visible = !isTvLayout && controlsVisible && !isControlsLocked && sheetMode == PlayerSheetMode.NONE && !dedicatedMenuOpen && !showStackedPortraitPage,
             enter = fadeIn(),
             exit = fadeOut()
         ) {
-            if (plugState.isGlassTransparentPlayerActive || plugState.isAuraVioletControlsActive) {
+            if (useNewLandscapeHud) {
+                val introSegment = effectiveSkipSegments.firstOrNull {
+                    it.type == SkipSegmentType.INTRO || it.type == SkipSegmentType.RECAP
+                }
+                val outroSegment = effectiveSkipSegments.firstOrNull {
+                    it.type == SkipSegmentType.OUTRO || it.type == SkipSegmentType.CREDITS
+                }
+                val introRange = if (durationMs > 0L && introSegment != null) {
+                    (introSegment.startMs.toFloat() / durationMs).coerceIn(0f, 1f)..
+                        (introSegment.endMs.toFloat() / durationMs).coerceIn(0f, 1f)
+                } else {
+                    null
+                }
+                val outroRange = if (durationMs > 0L && outroSegment != null) {
+                    (outroSegment.startMs.toFloat() / durationMs).coerceIn(0f, 1f)..
+                        (outroSegment.endMs.toFloat() / durationMs).coerceIn(0f, 1f)
+                } else {
+                    null
+                }
+                KestrelMultiStylePlayerHud(
+                    style = uiStyle.landscapePlayerStyle,
+                    sliderStyle = uiStyle.progressSliderStyle,
+                    visible = true,
+                    locked = false,
+                    seriesTitle = session.details.title,
+                    episodeTitle = session.selectedEpisode?.name ?: session.details.title,
+                    episodeNumberLabel = session.selectedEpisode?.episodeNumber?.let { "EP $it" }.orEmpty(),
+                    qualityLabel = session.selectedSource.qualityLabel.ifBlank { "Auto" },
+                    decoderBadge = if (forceSurfaceView) "SW" else "HW",
+                    yearLabel = session.details.year?.toString(),
+                    isPlaying = isPlaying,
+                    positionMs = positionMs,
+                    durationMs = durationMs,
+                    introRangeFraction = introRange,
+                    outroRangeFraction = outroRange,
+                    actions = PlayerHudActions(
+                        onBack = onBack,
+                        onTogglePlayPause = togglePlayPause,
+                        onPreviousEpisode = { prevEp?.let { viewModel.playEpisode(it) } },
+                        onNextEpisode = { nextEp?.let { viewModel.playEpisode(it) } },
+                        onSeekByMs = seekByMs,
+                        onSeekToFraction = seekToFraction,
+                        onMegaSkip = megaSkip,
+                        onToggleLock = { isControlsLocked = true },
+                        onOpenSettings = {
+                            interactionNonce++
+                            showPlayerSettings = true
+                        },
+                        onEnterPip = { enterPip(context) },
+                        onOpenExternal = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW)
+                                        .setDataAndType(Uri.parse(session.selectedSource.url), "video/*")
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }.onFailure {
+                                Toast.makeText(context, "No external player found", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onSwitchToPortrait = {
+                            if (stackedPortraitActive) {
+                                stackedLandscape = false
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    "Select Stacked Stream Portrait in App UI Style for portrait mode",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        },
+                        onCycleResize = {
+                            interactionNonce++
+                            resizeModeIndex = (resizeModeIndex + 1) % resizeModes.size
+                        },
+                        onOpenEpisodes = openEpisodesMenu,
+                        onOpenAudioMenu = { sheetMode = PlayerSheetMode.AUDIO },
+                        onOpenSubtitleMenu = { sheetMode = PlayerSheetMode.SUBTITLES },
+                        onOpenServers = { sheetMode = PlayerSheetMode.SOURCES },
+                        onOpenQuality = { sheetMode = PlayerSheetMode.QUALITY },
+                        onOpenColorShaders = { sheetMode = PlayerSheetMode.MORE },
+                        onOpenSpeed = { sheetMode = PlayerSheetMode.SPEED },
+                        onToggleWatchParty = { showWatchPartyDrawer = !showWatchPartyDrawer }
+                    )
+                )
+            } else if (plugState.isGlassTransparentPlayerActive || plugState.isAuraVioletControlsActive) {
                 val plugAudioLabel = remember(currentTracks) {
                     extractTracks(currentTracks, C.TRACK_TYPE_AUDIO)
                         .firstOrNull { it.isSelected }?.label ?: "Original"
@@ -2990,9 +3273,194 @@ fun PlayerScreen(
             }
         }
 
+        // ===== Dedicated player menus (App UI Style toggles) =====
+        AnimatedVisibility(
+            visible = dedicatedMenuOpen,
+            enter = fadeIn() + slideInHorizontally { it / 2 },
+            exit = fadeOut() + slideOutHorizontally { it / 2 }
+        ) {
+            when {
+                showPlayerSettings -> DedicatedPlayerSettingsDrawer(
+                    playerStyle = uiStyle.landscapePlayerStyle,
+                    sliderStyle = uiStyle.progressSliderStyle,
+                    playbackSpeed = state.playbackSpeed,
+                    resizeModeLabel = resizeLabels[resizeModeIndex],
+                    orientationLabel = if (isLandscapeLayout) "Landscape" else "Portrait",
+                    onOpenThemePicker = {
+                        KestrelAppUiStyleStore.update { cur ->
+                            val all = KestrelLandscapePlayerStyle.values()
+                            cur.copy(landscapePlayerStyle = all[(all.indexOf(cur.landscapePlayerStyle) + 1) % all.size])
+                        }
+                    },
+                    onCycleSliderStyle = {
+                        KestrelAppUiStyleStore.update { cur ->
+                            val all = KestrelProgressSliderStyle.values()
+                            cur.copy(progressSliderStyle = all[(all.indexOf(cur.progressSliderStyle) + 1) % all.size])
+                        }
+                    },
+                    onCycleSpeed = {
+                        val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
+                        val next = speeds.firstOrNull { it > state.playbackSpeed + 0.001f } ?: speeds.first()
+                        viewModel.setPlaybackSpeed(next)
+                    },
+                    onCycleResizeMode = {
+                        resizeModeIndex = (resizeModeIndex + 1) % resizeModes.size
+                    },
+                    onCycleOrientation = {
+                        if (stackedPortraitActive) {
+                            stackedLandscape = !stackedLandscape
+                            showPlayerSettings = false
+                        } else {
+                            Toast.makeText(
+                                context,
+                                "Select Stacked Stream Portrait in App UI Style for portrait mode",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    },
+                    onOpenSubtitleSettings = {
+                        showPlayerSettings = false
+                        sheetMode = PlayerSheetMode.SUBTITLES
+                    },
+                    onOpenColorShaders = {
+                        showPlayerSettings = false
+                        sheetMode = PlayerSheetMode.MORE
+                    },
+                    onClose = { showPlayerSettings = false }
+                )
+
+                showPosterEpisodes -> DedicatedPosterEpisodesDrawer(
+                    seriesTitle = session.details.title,
+                    episodes = session.details.episodes,
+                    activeEpisodeId = session.selectedEpisode?.id,
+                    fallbackBackdrop = session.details.backdropUrl ?: session.details.posterUrl,
+                    onSelectEpisode = { ep ->
+                        showPosterEpisodes = false
+                        if (ep.id != session.selectedEpisode?.id) {
+                            viewModel.playEpisode(ep)
+                        }
+                    },
+                    onClose = { showPosterEpisodes = false }
+                )
+
+                sheetMode == PlayerSheetMode.AUDIO -> DedicatedAudioMenuDrawer(
+                    audioTracks = extractTracks(currentTracks, C.TRACK_TYPE_AUDIO),
+                    volumeBoostPercent = 100 + audioGainDb * 10,
+                    audioDelayMs = audioDelayMs,
+                    hindiDubEnabled = dubState.config.enabled,
+                    onSelectAudio = { opt ->
+                        val group = currentTracks.groups.getOrNull(opt.groupIndex)
+                        if (group != null) {
+                            hasCustomAudioOverride = true
+                            exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                                .buildUpon()
+                                .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, opt.trackIndex))
+                                .build()
+                        }
+                        sheetMode = PlayerSheetMode.NONE
+                    },
+                    onChangeVolumeBoost = { pct -> audioGainDb = ((pct - 100) / 10).coerceIn(0, 10) },
+                    onChangeAudioDelay = { audioDelayMs = it },
+                    onToggleHindiDub = { on -> dubEngine.updateConfig { cfg -> cfg.copy(enabled = on) } },
+                    onClose = { sheetMode = PlayerSheetMode.NONE }
+                )
+
+                sheetMode == PlayerSheetMode.SUBTITLES -> DedicatedSubtitleMenuDrawer(
+                    defaultQuery = session.details.title,
+                    sourceTracks = addonSubtitleTracks.mapIndexed { idx, sub ->
+                        TrackOption(
+                            id = "addon_sub_$idx",
+                            label = sub.label?.takeIf { it.isNotBlank() } ?: sub.language.uppercase(Locale.US),
+                            groupIndex = -1,
+                            trackIndex = idx,
+                            isSelected = false,
+                            subLabel = "Source"
+                        )
+                    },
+                    embeddedTracks = extractTracks(currentTracks, C.TRACK_TYPE_TEXT),
+                    onlineResults = dedicatedOnlineTracks.mapIndexed { idx, t ->
+                        TrackOption(
+                            id = "online_sub_$idx",
+                            label = t.label,
+                            groupIndex = -1,
+                            trackIndex = idx,
+                            isSelected = false,
+                            subLabel = t.source
+                        )
+                    },
+                    isSearchingOnline = dedicatedSearchingOnline,
+                    showAllStreams = showAllSubtitleStreams,
+                    onToggleShowAllStreams = { showAllSubtitleStreams = it },
+                    onImportLocalSubtitle = { localSubtitleLauncher.launch(arrayOf("*/*")) },
+                    onDisableSubtitles = {
+                        customSubtitleCues = emptyList()
+                        customSubtitleLabel = null
+                        disableEmbeddedText()
+                        sheetMode = PlayerSheetMode.NONE
+                    },
+                    onSelectSubtitle = { opt ->
+                        when {
+                            opt.id.startsWith("addon_sub_") -> {
+                                addonSubtitleTracks.getOrNull(opt.trackIndex)?.let { sub ->
+                                    loadDedicatedSubtitle(opt.label, sub.url, sub.headers)
+                                }
+                            }
+                            opt.id.startsWith("online_sub_") -> {
+                                dedicatedOnlineTracks.getOrNull(opt.trackIndex)?.let { t ->
+                                    loadDedicatedSubtitle(t.label, t.url, t.headers)
+                                }
+                            }
+                            else -> {
+                                customSubtitleCues = emptyList()
+                                customSubtitleLabel = null
+                                val group = currentTracks.groups.getOrNull(opt.groupIndex)
+                                if (group != null) {
+                                    exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                                        .buildUpon()
+                                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                                        .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, opt.trackIndex))
+                                        .build()
+                                }
+                                sheetMode = PlayerSheetMode.NONE
+                            }
+                        }
+                    },
+                    onSearchOnline = { query, language ->
+                        dedicatedSearchingOnline = true
+                        styleScope.launch {
+                            val found = runCatching {
+                                KestrelOnlineSubtitleRepository(viewModel.okHttpClient)
+                                    .searchOnlineSubtitles(session, query)
+                            }.getOrDefault(emptyList())
+                            val filtered = found.filter { it.label.contains(language, ignoreCase = true) }
+                            dedicatedOnlineTracks = filtered.ifEmpty { found }
+                            dedicatedSearchingOnline = false
+                        }
+                    },
+                    onClose = { sheetMode = PlayerSheetMode.NONE }
+                )
+
+                sheetMode == PlayerSheetMode.SOURCES -> DedicatedSourcesDrawer(
+                    title = session.details.title,
+                    sources = session.links.streams,
+                    activeSourceId = session.selectedSource.id,
+                    onRefresh = {
+                        Toast.makeText(context, "Sources refresh from the Details page", Toast.LENGTH_SHORT).show()
+                    },
+                    onSelectSource = { src ->
+                        viewModel.selectStreamSource(src, exoPlayer.currentPosition)
+                        sheetMode = PlayerSheetMode.NONE
+                    },
+                    onClose = { sheetMode = PlayerSheetMode.NONE }
+                )
+
+                else -> Unit
+            }
+        }
+
         // Landscape Right-Side Docked Panel Drawer (matches Nuvio/Cinema side drawer UI)
         AnimatedVisibility(
-            visible = sheetMode != PlayerSheetMode.NONE && isLandscapeLayout,
+            visible = sheetMode != PlayerSheetMode.NONE && isLandscapeLayout && !dedicatedMenuOpen,
             enter = fadeIn() + slideInHorizontally { it / 2 },
             exit = fadeOut() + slideOutHorizontally { it / 2 }
         ) {
@@ -3283,7 +3751,7 @@ fun PlayerScreen(
         }
 
         // Portrait / Adaptive ModalBottomSheet fallback
-        if (sheetMode != PlayerSheetMode.NONE && !isLandscapeLayout) {
+        if (sheetMode != PlayerSheetMode.NONE && !isLandscapeLayout && !dedicatedMenuOpen) {
             ModalBottomSheet(
                 onDismissRequest = { sheetMode = PlayerSheetMode.NONE },
                 containerColor = DrawerPanelBg
