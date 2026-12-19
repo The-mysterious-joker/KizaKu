@@ -4,9 +4,11 @@ package eu.kanade.tachiyomi.network.interceptor
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.net.http.SslError
 import android.os.Handler
 import android.os.Looper
 import android.webkit.CookieManager
+import android.webkit.SslErrorHandler
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -17,6 +19,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 class CloudflareInterceptor(
     private val context: Context,
@@ -28,15 +31,20 @@ class CloudflareInterceptor(
     private val failedHosts = ConcurrentHashMap<String, Long>()
 
     override fun intercept(chain: Interceptor.Chain): Response {
-        val request = chain.request()
+        var request = chain.request()
+        val urlString = request.url.toString()
+
+        // Reuse existing WebView/Cloudflare cookies on every outgoing request.
+        val storedCookie = runCatching { CookieManager.getInstance().getCookie(urlString) }.getOrNull()
+        if (!storedCookie.isNullOrBlank()) {
+            request = request.newBuilder()
+                .header("Cookie", mergeCookies(request.header("Cookie"), storedCookie))
+                .build()
+        }
+
         val response = chain.proceed(request)
 
-        val server = response.header("Server").orEmpty()
-        val isCloudflare = (response.code == 403 || response.code == 503) &&
-            (response.header("cf-mitigated") == "challenge" ||
-                server.startsWith("cloudflare", ignoreCase = true))
-
-        if (!isCloudflare) {
+        if (!isCloudflareChallenge(response)) {
             return response
         }
 
@@ -49,12 +57,11 @@ class CloudflareInterceptor(
             throw IOException("Cloudflare cooldown active for $host")
         }
 
-        val url = request.url.toString()
-        if (!webViewSemaphore.tryAcquire(5, TimeUnit.SECONDS)) {
+        if (!webViewSemaphore.tryAcquire(WEBVIEW_WAIT_SECONDS, TimeUnit.SECONDS)) {
             throw IOException("Cloudflare challenge queue busy for $host")
         }
         val solvedCookies = try {
-            solveWithWebView(url, request.header("User-Agent") ?: defaultUserAgentProvider())
+            solveWithWebView(urlString, request.header("User-Agent") ?: defaultUserAgentProvider())
         } finally {
             webViewSemaphore.release()
         }
@@ -71,11 +78,33 @@ class CloudflareInterceptor(
         return chain.proceed(retryRequest)
     }
 
+    private fun isCloudflareChallenge(response: Response): Boolean {
+        if (response.code != 403 && response.code != 503) return false
+        if (response.header("cf-mitigated").equals("challenge", ignoreCase = true)) return true
+        val server = response.header("Server").orEmpty()
+        if (!server.startsWith("cloudflare", ignoreCase = true)) return false
+        // Peek response body to avoid false-positives on ordinary Cloudflare-proxied 403/503 API errors.
+        val snippet = runCatching {
+            response.peekBody(8_192L).string()
+        }.getOrDefault("")
+        if (snippet.isBlank()) return true
+        return CHALLENGE_MARKERS.any { marker -> snippet.contains(marker, ignoreCase = true) }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun solveWithWebView(url: String, userAgent: String): String? {
         val latch = CountDownLatch(1)
-        var resolvedCookie: String? = null
+        val finished = AtomicBoolean(false)
+        @Volatile var resolvedCookie: String? = null
         var webView: WebView? = null
+        var pollRunnable: Runnable? = null
+
+        fun complete(cookie: String?) {
+            if (finished.compareAndSet(false, true)) {
+                resolvedCookie = cookie
+                latch.countDown()
+            }
+        }
 
         handler.post {
             runCatching {
@@ -86,6 +115,7 @@ class CloudflareInterceptor(
                 cm.setAcceptThirdPartyCookies(wv, true)
                 wv.settings.apply {
                     javaScriptEnabled = true
+                    javaScriptCanOpenWindowsAutomatically = false
                     domStorageEnabled = true
                     databaseEnabled = true
                     useWideViewPort = true
@@ -97,24 +127,54 @@ class CloudflareInterceptor(
                     override fun onPageFinished(view: WebView?, finishedUrl: String?) {
                         val cookie = cm.getCookie(finishedUrl ?: url).orEmpty()
                         if (cookie.contains("cf_clearance")) {
-                            resolvedCookie = cookie
-                            latch.countDown()
+                            runCatching { cm.flush() }
+                            complete(cookie)
                         }
                     }
+
+                    override fun onReceivedSslError(
+                        view: WebView?,
+                        sslHandler: SslErrorHandler?,
+                        error: SslError?
+                    ) {
+                        sslHandler?.cancel()
+                        complete(null)
+                    }
                 }
+
+                // Poll CookieManager periodically because JS challenges often set cf_clearance
+                // asynchronously after onPageFinished fires.
+                val poller = object : Runnable {
+                    override fun run() {
+                        if (finished.get()) return
+                        val cookie = cm.getCookie(url).orEmpty()
+                        if (cookie.contains("cf_clearance")) {
+                            runCatching { cm.flush() }
+                            complete(cookie)
+                            return
+                        }
+                        handler.postDelayed(this, COOKIE_POLL_MS)
+                    }
+                }
+                pollRunnable = poller
+                handler.postDelayed(poller, COOKIE_POLL_MS)
                 wv.loadUrl(url)
             }.onFailure {
-                latch.countDown()
+                complete(null)
             }
         }
 
-        latch.await(5, TimeUnit.SECONDS)
+        latch.await(CHALLENGE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
 
         handler.post {
             runCatching {
+                pollRunnable?.let { handler.removeCallbacks(it) }
+                val cm = CookieManager.getInstance()
                 if (resolvedCookie == null) {
-                    resolvedCookie = CookieManager.getInstance().getCookie(url)
-                        ?.takeIf { it.contains("cf_clearance") }
+                    resolvedCookie = cm.getCookie(url)?.takeIf { it.contains("cf_clearance") }
+                }
+                if (resolvedCookie != null) {
+                    cm.flush()
                 }
                 webView?.stopLoading()
                 webView?.destroy()
@@ -124,12 +184,34 @@ class CloudflareInterceptor(
     }
 
     private fun mergeCookies(existing: String?, solved: String): String {
-        if (existing.isNullOrBlank()) return solved
-        return "$existing; $solved"
+        val map = linkedMapOf<String, String>()
+        listOfNotNull(existing, solved).forEach { header ->
+            header.split(';').forEach { pair ->
+                val trimmed = pair.trim()
+                val eq = trimmed.indexOf('=')
+                if (eq > 0) {
+                    map[trimmed.substring(0, eq).trim()] = trimmed.substring(eq + 1).trim()
+                }
+            }
+        }
+        return map.entries.joinToString("; ") { "${it.key}=${it.value}" }
     }
 
     companion object {
-        private const val FAILED_HOST_COOLDOWN_MS = 60_000L
+        private const val WEBVIEW_WAIT_SECONDS = 20L
+        private const val CHALLENGE_TIMEOUT_SECONDS = 20L
+        private const val COOKIE_POLL_MS = 400L
+        private const val FAILED_HOST_COOLDOWN_MS = 15_000L
+        private val CHALLENGE_MARKERS = listOf(
+            "cf-browser-verification",
+            "cf_chl_opt",
+            "cf-turnstile",
+            "challenge-platform",
+            "Just a moment",
+            "Checking your browser",
+            "Enable JavaScript and cookies",
+            "Attention Required! | Cloudflare"
+        )
         private const val DEFAULT_UA =
             "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
     }

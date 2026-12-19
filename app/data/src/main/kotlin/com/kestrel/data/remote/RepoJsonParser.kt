@@ -311,7 +311,9 @@ class RepoJsonParser @Inject constructor(
                     status = 1,
                     language = "multi",
                     description = dto.description,
-                    iconUrl = dto.logo?.let { expandIconSize(resolveRelativeUrl(resolvedUrl, it)) },
+                    iconUrl = dto.logo?.trim()?.takeIf { it.isNotBlank() }?.let {
+                        expandIconSize(resolveRelativeUrl(resolvedUrl, it))
+                    },
                     tvTypes = dto.types,
                     isEnabled = true,
                     installState = PluginInstallState.INSTALLED
@@ -1218,7 +1220,8 @@ class RepoJsonParser @Inject constructor(
     private fun parseSemverMajorMinor(version: String): Int {
         val parts = version.split('.').mapNotNull { it.filter(Char::isDigit).toIntOrNull() }
         return when {
-            parts.size >= 2 -> parts[0] * 100 + parts[1]
+            parts.size >= 3 -> parts[0].coerceAtMost(999) * 10000 + parts[1].coerceAtMost(99) * 100 + parts[2].coerceAtMost(99)
+            parts.size == 2 -> parts[0].coerceAtMost(999) * 10000 + parts[1].coerceAtMost(99) * 100
             parts.size == 1 -> parts[0]
             else -> 1
         }

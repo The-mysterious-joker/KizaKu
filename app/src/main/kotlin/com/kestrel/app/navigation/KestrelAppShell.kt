@@ -423,6 +423,8 @@ fun KestrelAppShell(
 
     val handleNotificationTarget: (String) -> Unit = { target ->
         when {
+            target == "stremio_addons" -> openSettingsAt(SettingsDestination.ADDONS)
+            target == "manga_novel_hub" -> openSettingsAt(SettingsDestination.MANGA_NOVEL_HUB)
             target.startsWith("repo_detail:") -> {
                 pendingRepoDetailId = target.removePrefix("repo_detail:")
                 openSettingsAt(SettingsDestination.REPO_DETAIL)

@@ -55,7 +55,7 @@ class StremioAdapter(
     override val repoType: RepoType = RepoType.STREMIO
     override val supportedTypes: Set<MediaType> = manifest.types.map { mapStremioType(it) }
         .toSet().ifEmpty { setOf(MediaType.MOVIE, MediaType.TV_SERIES) }
-    override val hasCatalog: Boolean = supportsCatalog()
+    override val hasCatalog: Boolean = supportsCatalog() || usesFallbackCinemetaCatalog()
 
     private fun customHeaders(): Map<String, String> =
         settingsStore?.getHeaders(pluginId).orEmpty()
@@ -74,6 +74,22 @@ class StremioAdapter(
         val browsableCatalogs = manifest.catalogs.any { !it.isSearchOnly() }
         if (!browsableCatalogs) return false
         return manifest.resources.isEmpty() || declaresResource("catalog")
+    }
+
+    /**
+     * Stream-only IMDb addons (Peerflix, Torrentio, Comet, MediaFusion, etc.) declare
+     * `catalogs: []` with `stream` support for `tt` IDs. Like Nuvio/Stremio, we expose
+     * Cinemeta Popular & Top Rated catalogs tagged with this addon so users can browse
+     * and play streams directly from it.
+     */
+    fun usesFallbackCinemetaCatalog(): Boolean {
+        if (supportsCatalog()) return false
+        if (!supportsStream()) return false
+        val prefixes = supportedIdPrefixes("stream")
+        val acceptsImdb = prefixes.isEmpty() || prefixes.any { it.equals("tt", ignoreCase = true) }
+        if (!acceptsImdb) return false
+        val types = manifest.types.map { it.lowercase(Locale.US) }
+        return types.isEmpty() || "movie" in types || "series" in types
     }
 
     fun supportsMeta(): Boolean {
@@ -134,38 +150,45 @@ class StremioAdapter(
 
     override suspend fun getCatalog(page: Int): Result<List<CatalogRow>> =
         sandbox.execute(pluginId) {
+            if (usesFallbackCinemetaCatalog()) {
+                return@execute fetchCinemetaFallbackCatalog(page)
+            }
             if (!supportsCatalog()) return@execute emptyList()
             val headers = customHeaders()
             val skipOffset = ((page - 1).coerceAtLeast(0)) * PAGE_SIZE
-            val browsable = manifest.catalogs.filter { !it.isSearchOnly() }.take(24)
+            val browsable = manifest.catalogs.filter { !it.isSearchOnly() }.take(20)
 
             data class CatalogRequest(
                 val catalog: StremioCatalogDescriptor,
                 val genre: String? = null
             )
 
-            val requests = mutableListOf<CatalogRequest>()
+            // Prioritize all base catalogs BEFORE genre-expanded rows so free-tier
+            // hosts (e.g., Render addons like 7Shows) never drop base rows under load.
+            val baseRequests = mutableListOf<CatalogRequest>()
+            val genreRequests = mutableListOf<CatalogRequest>()
             for (catalog in browsable) {
                 if (page > 1 && !catalog.supportsSkip()) continue
                 val genres = catalog.declaredGenres()
                 if (catalog.requiresGenre()) {
                     genres.take(MAX_GENRE_ROWS_PER_CATALOG).forEach { g ->
-                        requests += CatalogRequest(catalog, genre = g)
+                        genreRequests += CatalogRequest(catalog, genre = g)
                     }
                 } else {
-                    requests += CatalogRequest(catalog, genre = null)
-                    if (page == 1 && browsable.size <= 8 && genres.isNotEmpty()) {
+                    baseRequests += CatalogRequest(catalog, genre = null)
+                    if (page == 1 && browsable.size <= 6 && genres.isNotEmpty()) {
                         genres.take(MAX_GENRE_ROWS_PER_CATALOG).forEach { g ->
-                            requests += CatalogRequest(catalog, genre = g)
+                            genreRequests += CatalogRequest(catalog, genre = g)
                         }
                     }
                 }
             }
 
+            val requests = (baseRequests + genreRequests).take(20)
             if (requests.isEmpty()) return@execute emptyList()
 
             coroutineScope {
-                requests.take(28).map { req ->
+                requests.map { req ->
                     async {
                         val res = runCatching {
                             client.fetchCatalog(
@@ -199,12 +222,76 @@ class StremioAdapter(
             }
         }
 
+    private suspend fun fetchCinemetaFallbackCatalog(page: Int): List<CatalogRow> = coroutineScope {
+        val skipOffset = ((page - 1).coerceAtLeast(0)) * PAGE_SIZE
+        val supported = manifest.types.map { it.lowercase(Locale.US) }.toSet()
+        val allowMovies = supported.isEmpty() || "movie" in supported
+        val allowSeries = supported.isEmpty() || "series" in supported
+
+        val specs = buildList {
+            if (allowMovies) {
+                add(Triple("movie", "top", "Popular Movies"))
+                add(Triple("movie", "imdbRating", "Top Rated Movies"))
+            }
+            if (allowSeries) {
+                add(Triple("series", "top", "Popular Series"))
+                add(Triple("series", "imdbRating", "Top Rated Series"))
+            }
+        }
+
+        specs.map { (type, catalogId, title) ->
+            async {
+                val res = runCatching {
+                    client.fetchCatalog(
+                        baseUrl = CINEMETA_BASE_URL,
+                        type = type,
+                        catalogId = catalogId,
+                        skip = if (skipOffset > 0) skipOffset else null
+                    )
+                }.getOrNull()
+                val items = res?.metas.orEmpty().map { mapMetaPreview(it) }
+                CatalogRow(
+                    id = stableId("$providerId:cinemeta:$type:$catalogId"),
+                    providerId = providerId,
+                    providerName = name,
+                    title = title,
+                    items = items,
+                    hasNextPage = items.size >= 20
+                )
+            }
+        }.awaitAll().filter { it.items.isNotEmpty() }
+    }
+
     override suspend fun search(query: String, page: Int): Result<List<MediaSummary>> =
         sandbox.execute(pluginId) {
             val trimmed = query.trim()
             if (trimmed.isBlank()) return@execute emptyList()
             val skipOffset = ((page - 1).coerceAtLeast(0)) * PAGE_SIZE
             val headers = customHeaders()
+
+            if (usesFallbackCinemetaCatalog()) {
+                val supported = manifest.types.map { it.lowercase(Locale.US) }.toSet()
+                val types = buildList {
+                    if (supported.isEmpty() || "movie" in supported) add("movie")
+                    if (supported.isEmpty() || "series" in supported) add("series")
+                }
+                return@execute coroutineScope {
+                    types.map { type ->
+                        async {
+                            runCatching {
+                                client.fetchCatalog(
+                                    baseUrl = CINEMETA_BASE_URL,
+                                    type = type,
+                                    catalogId = "top",
+                                    searchQuery = trimmed,
+                                    skip = if (skipOffset > 0) skipOffset else null
+                                )
+                            }.getOrNull()?.metas.orEmpty().map { mapMetaPreview(it) }
+                        }
+                    }.awaitAll().flatten().distinctBy { it.url }
+                }
+            }
+
             val searchable = manifest.catalogs
                 .filter { it.supportsSearch() }
                 .filter { page == 1 || it.supportsSkip() }
@@ -756,7 +843,7 @@ class StremioAdapter(
     companion object {
         private const val CINEMETA_BASE_URL = "https://v3-cinemeta.strem.io"
         private const val PAGE_SIZE = 50
-        private const val MAX_GENRE_ROWS_PER_CATALOG = 4
+        private const val MAX_GENRE_ROWS_PER_CATALOG = 2
         private val SKIP_RESOURCE_NAMES = listOf("skip", "skip-times", "segments", "aniskip", "intro")
     }
 }

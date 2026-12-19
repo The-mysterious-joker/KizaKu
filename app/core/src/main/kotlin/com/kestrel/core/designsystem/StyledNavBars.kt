@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -139,6 +140,9 @@ fun StyledBottomNavBar(
     val neon = rememberNeonNavAccent()
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
+    // Keep the bar proportional to the App UI Scale (LocalDensity is scaled, LocalConfiguration is not).
+    val uniformScaleMaxWidth = (LocalConfiguration.current.screenWidthDp.toFloat() - horizontalMargin.value * 2f)
+        .coerceAtLeast(240f).dp
     val count = items.size
     val hasValidSelection = selectedIndex in items.indices
     val clampedIndex = selectedIndex.coerceIn(0, count - 1)
@@ -203,7 +207,7 @@ fun StyledBottomNavBar(
     ) {
         BoxWithConstraints(
             modifier = Modifier
-                .widthIn(max = maxBarWidth)
+                .widthIn(max = minOf(maxBarWidth, uniformScaleMaxWidth))
                 .fillMaxWidth()
                 .height(totalHeight)
         ) {

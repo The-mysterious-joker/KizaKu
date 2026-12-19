@@ -130,6 +130,10 @@ import androidx.core.graphics.drawable.IconCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import coil3.compose.SubcomposeAsyncImage
+import coil3.compose.SubcomposeAsyncImageContent
+import com.kestrel.core.designsystem.KestrelDeleteConfirmDialog
+import com.kestrel.core.designsystem.KestrelImageLoading
 import com.kestrel.core.designsystem.AnisuFrostedCard
 import com.kestrel.core.designsystem.AnisuFrostedTopBar
 import com.kestrel.pluginhost.kizaku.KizakuReposContent
@@ -3884,6 +3888,7 @@ private fun AuraStremioAddonsPage(
     val typeCount = addons.flatMap { it.tvTypes }.distinct().size
     val addonInput = state.actions.addonInput
     var selectedAddonForInfo by remember { mutableStateOf<PluginMetadata?>(null) }
+    var pendingDeleteAddon by remember { mutableStateOf<PluginMetadata?>(null) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -4064,6 +4069,17 @@ private fun AuraStremioAddonsPage(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
+                                val addonIconUrl = remember(addon.iconUrl) {
+                                    KestrelImageLoading.normalizeImageUrl(addon.iconUrl)
+                                }
+                                val addonIconFallback: @Composable () -> Unit = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Extension,
+                                        contentDescription = null,
+                                        tint = accent,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
                                 Box(
                                     modifier = Modifier
                                         .size(44.dp)
@@ -4071,20 +4087,18 @@ private fun AuraStremioAddonsPage(
                                         .background(accent.copy(alpha = 0.16f)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    if (!addon.iconUrl.isNullOrBlank()) {
-                                        AsyncImage(
-                                            model = addon.iconUrl,
+                                    if (addonIconUrl != null) {
+                                        SubcomposeAsyncImage(
+                                            model = addonIconUrl,
                                             contentDescription = addon.displayName,
                                             contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
+                                            modifier = Modifier.fillMaxSize(),
+                                            loading = { addonIconFallback() },
+                                            error = { addonIconFallback() },
+                                            success = { SubcomposeAsyncImageContent() }
                                         )
                                     } else {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Extension,
-                                            contentDescription = null,
-                                            tint = accent,
-                                            modifier = Modifier.size(22.dp)
-                                        )
+                                        addonIconFallback()
                                     }
                                 }
                                 Column(
@@ -4100,7 +4114,7 @@ private fun AuraStremioAddonsPage(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "Version ${addon.version}",
+                                        text = "Version ${formatStremioAddonVersion(addon.version)}",
                                         color = KestrelTheme.colors.textSecondary,
                                         fontSize = 12.5.sp
                                     )
@@ -4153,7 +4167,7 @@ private fun AuraStremioAddonsPage(
                                         )
                                     }
                                 }
-                                IconButton(onClick = { onDeleteAddon(addon.repoId) }) {
+                                IconButton(onClick = { pendingDeleteAddon = addon }) {
                                     Icon(
                                         imageVector = Icons.Outlined.DeleteOutline,
                                         contentDescription = "Remove addon",
@@ -4169,7 +4183,7 @@ private fun AuraStremioAddonsPage(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 AddonMetaChip(if (addon.isEnabled) "Active" else "Disabled")
-                                AddonMetaChip("v${addon.version}")
+                                AddonMetaChip("v${formatStremioAddonVersion(addon.version)}")
                                 if (addon.id in state.configurablePluginIds || addon.repoType == RepoType.STREMIO) {
                                     AddonMetaChip("Configurable")
                                 }
@@ -4214,7 +4228,7 @@ private fun AuraStremioAddonsPage(
                 onDismiss = { selectedAddonForInfo = null },
                 onPrimaryAction = {
                     selectedAddonForInfo = null
-                    onDeleteAddon(liveInfoAddon.repoId)
+                    pendingDeleteAddon = liveInfoAddon
                 },
                 onConfigure = {
                     selectedAddonForInfo = null
@@ -4225,7 +4239,26 @@ private fun AuraStremioAddonsPage(
                 }
             )
         }
+
+        pendingDeleteAddon?.let { target ->
+            KestrelDeleteConfirmDialog(
+                title = "Delete addon?",
+                message = "Are you sure you want to delete ${target.displayName}?",
+                onConfirm = {
+                    pendingDeleteAddon = null
+                    onDeleteAddon(target.repoId)
+                },
+                onDismiss = { pendingDeleteAddon = null }
+            )
+        }
     }
+}
+
+private fun formatStremioAddonVersion(raw: Int): String = when {
+    raw >= 10000 -> "${raw / 10000}.${(raw / 100) % 100}.${raw % 100}"
+    raw >= 100 -> "${raw / 100}.${raw % 100}.0"
+    raw > 0 -> "0.0.$raw"
+    else -> "0.x"
 }
 
 @Composable

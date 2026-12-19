@@ -354,7 +354,7 @@ data class AppAppearanceSettings(
     val amoledBlack: Boolean = true,
     val tvAppFont: TvAppFont = TvAppFont.INTER,
     val tvAppLanguage: TvAppLanguage = TvAppLanguage.SYSTEM,
-    val appUiScale: Float = 1.0f,
+    val appUiScale: Float = 0.90f,
     val extensionRepoDesign: ExtensionRepoDesignStyle = ExtensionRepoDesignStyle.CLASSIC
 )
 

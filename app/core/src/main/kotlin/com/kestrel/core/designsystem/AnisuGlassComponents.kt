@@ -74,6 +74,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -652,6 +653,11 @@ fun AnisuFloatingGlassNavBar(
     )
 
     val horizontalInset = if (compactMode) 28.dp else 14.dp
+    // LocalDensity is multiplied by the App UI Scale, so a plain fillMaxWidth() bar keeps spanning the
+    // whole (now wider-in-dp) screen and only its height shrinks. LocalConfiguration still reports the
+    // real screen width, so capping to that keeps the bar proportionally scaled with the rest of the UI.
+    val uniformScaleMaxWidth = (LocalConfiguration.current.screenWidthDp.toFloat() - horizontalInset.value * 2f)
+        .coerceAtLeast(240f).dp
     Box(
         modifier = modifier
             .navigationBarsPadding()
@@ -671,7 +677,7 @@ fun AnisuFloatingGlassNavBar(
                     if (compactMode) {
                         Modifier.widthIn(max = (284f * barScale).dp).fillMaxWidth()
                     } else {
-                        Modifier.fillMaxWidth()
+                        Modifier.widthIn(max = uniformScaleMaxWidth).fillMaxWidth()
                     }
                 )
                 .height(barHeightDp)

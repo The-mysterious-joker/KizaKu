@@ -14,6 +14,7 @@ import coil3.memory.MemoryCache
 import coil3.network.NetworkHeaders
 import coil3.network.httpHeaders
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.svg.SvgDecoder
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.request.allowRgb565
@@ -49,6 +50,10 @@ object KestrelImageLoading {
         val clean = rawUrl?.trim()?.takeIf { it.isNotBlank() } ?: return null
         return when {
             clean.startsWith("//") -> "https:$clean"
+            clean.startsWith("http://www.strem.io/", ignoreCase = true) ||
+                clean.startsWith("http://strem.io/", ignoreCase = true) ||
+                clean.startsWith("http://i.imgur.com/", ignoreCase = true) ->
+                "https://" + clean.removePrefix("http://")
             else -> clean
         }
     }
@@ -113,6 +118,7 @@ object KestrelImageLoading {
 
             ImageLoader.Builder(appCtx)
                 .components {
+                    add(SvgDecoder.Factory())
                     add(OkHttpNetworkFetcherFactory(callFactory = { imageHttpClient }))
                 }
                 .memoryCache {

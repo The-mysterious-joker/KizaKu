@@ -101,6 +101,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.compose.SubcomposeAsyncImage
+import coil3.compose.SubcomposeAsyncImageContent
+import com.kestrel.core.designsystem.KestrelDeleteConfirmDialog
+import com.kestrel.core.designsystem.KestrelImageLoading
 import com.kestrel.core.designsystem.AnisuAmbientCirclesBackground
 import com.kestrel.core.designsystem.AnisuFrostedCard
 import com.kestrel.core.designsystem.AnisuFrostedTopBar
@@ -805,6 +809,8 @@ private fun EcosystemRepositoriesContent(
     var searchQuery by remember { mutableStateOf("") }
     var filterMode by remember { mutableStateOf("All") }
     var selectedPluginForInfo by remember { mutableStateOf<PluginMetadata?>(null) }
+    var pendingDeleteRepo by remember { mutableStateOf<RepoConfig?>(null) }
+    var pendingUninstallPlugin by remember { mutableStateOf<PluginMetadata?>(null) }
 
     val ecoRepos = remember(state.pluginRepos, state.stremioRepos, spec.type) {
         (state.pluginRepos + state.stremioRepos)
@@ -1066,7 +1072,7 @@ private fun EcosystemRepositoriesContent(
                                             )
                                         }
                                     }
-                                    IconButton(onClick = { onDeleteRepo(repo.id) }) {
+                                    IconButton(onClick = { pendingDeleteRepo = repo }) {
                                         Icon(
                                             Icons.Outlined.DeleteOutline,
                                             "Remove repo",
@@ -1189,7 +1195,7 @@ private fun EcosystemRepositoriesContent(
                 onDismiss = { selectedPluginForInfo = null },
                 onPrimaryAction = {
                     if (livePlugin.installState == PluginInstallState.INSTALLED) {
-                        onUninstallPlugin(livePlugin.id)
+                        pendingUninstallPlugin = livePlugin
                     } else {
                         onInstallOrUpdatePlugin(livePlugin)
                     }
@@ -1197,6 +1203,30 @@ private fun EcosystemRepositoriesContent(
                 onConfigure = if (livePlugin.id in state.configurablePluginIds) {
                     { onOpenPluginSettings(livePlugin) }
                 } else null
+            )
+        }
+
+        pendingDeleteRepo?.let { target ->
+            KestrelDeleteConfirmDialog(
+                title = "Delete repository?",
+                message = "Are you sure you want to delete ${target.name}?",
+                onConfirm = {
+                    pendingDeleteRepo = null
+                    onDeleteRepo(target.id)
+                },
+                onDismiss = { pendingDeleteRepo = null }
+            )
+        }
+
+        pendingUninstallPlugin?.let { target ->
+            KestrelDeleteConfirmDialog(
+                title = "Delete plugin?",
+                message = "Are you sure you want to delete ${target.displayName}?",
+                onConfirm = {
+                    pendingUninstallPlugin = null
+                    onUninstallPlugin(target.id)
+                },
+                onDismiss = { pendingUninstallPlugin = null }
             )
         }
     }
@@ -1228,6 +1258,7 @@ internal fun RepoDetailPage(
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("All") }
     var selectedPluginForInfo by remember { mutableStateOf<PluginMetadata?>(null) }
+    var pendingUninstallPlugin by remember { mutableStateOf<PluginMetadata?>(null) }
 
     val repoPlugins = remember(state.allNonStremioPlugins, state.stremioAddons, repo.id) {
         (state.allNonStremioPlugins + state.stremioAddons)
@@ -1441,7 +1472,7 @@ internal fun RepoDetailPage(
                 onDismiss = { selectedPluginForInfo = null },
                 onPrimaryAction = {
                     if (livePlugin.installState == PluginInstallState.INSTALLED) {
-                        onUninstallPlugin(livePlugin.id)
+                        pendingUninstallPlugin = livePlugin
                     } else {
                         onInstallOrUpdatePlugin(livePlugin)
                     }
@@ -1450,6 +1481,18 @@ internal fun RepoDetailPage(
                 onConfigure = if (livePlugin.id in state.configurablePluginIds) {
                     { onOpenPluginSettings(livePlugin) }
                 } else null
+            )
+        }
+
+        pendingUninstallPlugin?.let { target ->
+            KestrelDeleteConfirmDialog(
+                title = "Delete plugin?",
+                message = "Are you sure you want to delete ${target.displayName}?",
+                onConfirm = {
+                    pendingUninstallPlugin = null
+                    onUninstallPlugin(target.id)
+                },
+                onDismiss = { pendingUninstallPlugin = null }
             )
         }
     }
@@ -1481,6 +1524,7 @@ internal fun PluginDownloadPage(
     val navClearance = kestrelNavClearance()
     var showFilterSheet by remember { mutableStateOf(false) }
     var selectedPluginForInfo by remember { mutableStateOf<PluginMetadata?>(null) }
+    var pendingUninstallPlugin by remember { mutableStateOf<PluginMetadata?>(null) }
 
     val categories = remember { listOf("All", "Anime", "Movie", "Series", "Music") }
     val selectedCategory = state.actions.pluginDownloadCategory
@@ -1618,7 +1662,7 @@ internal fun PluginDownloadPage(
                 onDismiss = { selectedPluginForInfo = null },
                 onPrimaryAction = {
                     if (livePlugin.installState == PluginInstallState.INSTALLED) {
-                        onUninstallPlugin(livePlugin.id)
+                        pendingUninstallPlugin = livePlugin
                     } else {
                         onInstallOrUpdatePlugin(livePlugin)
                     }
@@ -1627,6 +1671,18 @@ internal fun PluginDownloadPage(
                 onConfigure = if (livePlugin.id in state.configurablePluginIds) {
                     { onOpenPluginSettings(livePlugin) }
                 } else null
+            )
+        }
+
+        pendingUninstallPlugin?.let { target ->
+            KestrelDeleteConfirmDialog(
+                title = "Delete plugin?",
+                message = "Are you sure you want to delete ${target.displayName}?",
+                onConfirm = {
+                    pendingUninstallPlugin = null
+                    onUninstallPlugin(target.id)
+                },
+                onDismiss = { pendingUninstallPlugin = null }
             )
         }
     }
@@ -2281,6 +2337,7 @@ private fun ProviderPluginCard(
     val accent = style.accent
     val isInstalled = plugin.installState == PluginInstallState.INSTALLED
     val hasUpdate = plugin.installState == PluginInstallState.UPDATE_AVAILABLE
+    var showUninstallConfirm by remember { mutableStateOf(false) }
 
     AnisuFrostedCard(
         blurSettings = style.blurSettings,
@@ -2390,7 +2447,7 @@ private fun ProviderPluginCard(
                         )
                     }
                     isInstalled -> {
-                        IconButton(onClick = onUninstall) {
+                        IconButton(onClick = { showUninstallConfirm = true }) {
                             Icon(
                                 Icons.Outlined.DeleteOutline,
                                 "Uninstall",
@@ -2413,6 +2470,18 @@ private fun ProviderPluginCard(
             }
         }
     }
+
+    if (showUninstallConfirm) {
+        KestrelDeleteConfirmDialog(
+            title = "Delete plugin?",
+            message = "Are you sure you want to delete ${plugin.displayName}?",
+            onConfirm = {
+                showUninstallConfirm = false
+                onUninstall()
+            },
+            onDismiss = { showUninstallConfirm = false }
+        )
+    }
 }
 
 @Composable
@@ -2423,6 +2492,15 @@ internal fun RepoAvatarBadge(
     size: Dp = 42.dp
 ) {
     val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "K"
+    val normalized = remember(iconUrl) { KestrelImageLoading.normalizeImageUrl(iconUrl) }
+    val fallback: @Composable () -> Unit = {
+        Text(
+            text = initial,
+            color = tint,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Black
+        )
+    }
     Box(
         modifier = Modifier
             .size(size)
@@ -2431,20 +2509,18 @@ internal fun RepoAvatarBadge(
             .border(1.dp, tint.copy(alpha = 0.30f), RoundedCornerShape(13.dp)),
         contentAlignment = Alignment.Center
     ) {
-        if (!iconUrl.isNullOrBlank()) {
-            AsyncImage(
-                model = iconUrl,
+        if (normalized != null) {
+            SubcomposeAsyncImage(
+                model = normalized,
                 contentDescription = name,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
+                loading = { fallback() },
+                error = { fallback() },
+                success = { SubcomposeAsyncImageContent() }
             )
         } else {
-            Text(
-                text = initial,
-                color = tint,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Black
-            )
+            fallback()
         }
     }
 }

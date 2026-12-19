@@ -52,6 +52,8 @@ abstract class HttpSource : CatalogueSource {
             "User-Agent",
             "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
         )
+        add("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8")
+        add("Accept-Language", "en-US,en;q=0.9")
     }
 
     override fun toString(): String = "$name (${lang.uppercase()})"
@@ -216,8 +218,8 @@ abstract class HttpSource : CatalogueSource {
     }
 
     protected open fun imageRequest(page: Page): Request {
-        val url = if (isNovelSource()) "" else page.imageUrl!!
-        return GET(url, headers)
+        val url = if (isNovelSource()) "" else page.imageUrl?.takeIf { it.isNotBlank() } ?: page.url
+        return GET(resolveUrl(url), headers)
     }
 
     fun resolveImageRequest(page: Page): Request = imageRequest(page)
@@ -280,10 +282,16 @@ abstract class HttpSource : CatalogueSource {
     protected open fun imageUrlParse(response: Response): String =
         throw UnsupportedOperationException("imageUrlParse not implemented")
 
-    private fun resolveUrl(raw: String): String = when {
-        raw.startsWith("http://", ignoreCase = true) || raw.startsWith("https://", ignoreCase = true) -> raw
-        raw.startsWith("//") -> "https:$raw"
-        else -> baseUrl + raw
+    private fun resolveUrl(raw: String): String {
+        val clean = raw.trim()
+        return when {
+            clean.isEmpty() -> baseUrl
+            clean.startsWith("http://", ignoreCase = true) || clean.startsWith("https://", ignoreCase = true) -> clean
+            clean.startsWith("//") -> "https:$clean"
+            clean.startsWith("/") -> "${baseUrl.trimEnd('/')}$clean"
+            clean.startsWith("?") -> "${baseUrl.trimEnd('/')}/$clean"
+            else -> "${baseUrl.trimEnd('/')}/$clean"
+        }
     }
 
     fun SChapter.setUrlWithoutDomain(url: String) {

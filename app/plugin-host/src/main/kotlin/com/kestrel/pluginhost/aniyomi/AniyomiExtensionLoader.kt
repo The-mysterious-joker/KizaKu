@@ -539,14 +539,31 @@ private class DirectTachiyomiSourceProvider(
             for (i in 0 until h.size) {
                 put(h.name(i), h.value(i))
             }
-            if (baseUrl.isNotBlank() && !containsKey("Referer")) {
-                put("Referer", "$baseUrl/")
+            if (baseUrl.isNotBlank()) {
+                val cleanBase = baseUrl.trimEnd('/')
+                if (keys.none { it.equals("Referer", ignoreCase = true) }) {
+                    put("Referer", "$cleanBase/")
+                }
+                if (keys.none { it.equals("Origin", ignoreCase = true) }) {
+                    put("Origin", cleanBase)
+                }
             }
         }
     }
 
     override suspend fun getPopular(page: Int): Result<MangaCatalogPage> = runCatching {
-        mapMangasPage(source.getPopularManga(page))
+        val popularResult = runCatching { mapMangasPage(source.getPopularManga(page)) }
+        val popular = popularResult.getOrNull()
+        if (popular != null && popular.items.isNotEmpty()) {
+            return@runCatching popular
+        }
+        if (page == 1 && source.supportsLatest) {
+            val latest = runCatching { mapMangasPage(source.getLatestUpdates(page)) }.getOrNull()
+            if (latest != null && latest.items.isNotEmpty()) {
+                return@runCatching latest
+            }
+        }
+        popularResult.getOrThrow()
     }
 
     override suspend fun getLatest(page: Int): Result<MangaCatalogPage> = runCatching {
@@ -680,6 +697,7 @@ private class DirectTachiyomiSourceProvider(
                 cleaned.startsWith("https://", ignoreCase = true) -> cleaned
             cleaned.startsWith("//") -> "https:$cleaned"
             cleaned.startsWith("/") && baseUrl.isNotBlank() -> "${baseUrl.trimEnd('/')}$cleaned"
+            baseUrl.isNotBlank() -> "${baseUrl.trimEnd('/')}/$cleaned"
             else -> cleaned
         }
     }
@@ -846,6 +864,7 @@ private class ReflectiveLegacySourceProvider(
                 cleaned.startsWith("https://", ignoreCase = true) -> cleaned
             cleaned.startsWith("//") -> "https:$cleaned"
             cleaned.startsWith("/") && baseUrl.isNotBlank() -> "${baseUrl.trimEnd('/')}$cleaned"
+            baseUrl.isNotBlank() -> "${baseUrl.trimEnd('/')}/$cleaned"
             else -> cleaned
         }
     }

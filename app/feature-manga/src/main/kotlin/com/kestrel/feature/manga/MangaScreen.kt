@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,19 +44,32 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.SubcomposeAsyncImage
+import coil3.compose.SubcomposeAsyncImageContent
 import com.kestrel.core.designsystem.GlassSearchField
+import com.kestrel.core.designsystem.KestrelImageLoading
 import com.kestrel.core.designsystem.kestrelNavClearance
 import com.kestrel.core.designsystem.rememberIsTvLayout
 import com.kestrel.core.designsystem.rememberKestrelFling
 import com.kestrel.domain.model.AppDeviceMode
 import com.kestrel.domain.model.MangaSummary
+import java.net.URI
 import java.util.Locale
 
 private data class MangaSourceOption(
     val id: String,
     val name: String,
-    val lang: String
+    val lang: String,
+    val iconUrl: String? = null,
+    val baseUrl: String = ""
 )
+
+private fun resolveFaviconFallback(iconUrl: String?, baseUrl: String): String? {
+    KestrelImageLoading.normalizeImageUrl(iconUrl)?.let { return it }
+    val cleanBase = baseUrl.trim().takeIf { it.startsWith("http", ignoreCase = true) } ?: return null
+    val host = runCatching { URI(cleanBase).host }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
+    return "https://www.google.com/s2/favicons?sz=128&domain=$host"
+}
 
 /**
  * Direct Manga Provider Selection Page.
@@ -101,9 +115,25 @@ fun MangaScreen(
             if (ext.sources.isNotEmpty()) {
                 ext.sources
                     .filter { !it.isVideo }
-                    .map { s -> MangaSourceOption(id = s.id, name = s.name, lang = s.lang) }
+                    .map { s ->
+                        MangaSourceOption(
+                            id = s.id,
+                            name = s.name,
+                            lang = s.lang,
+                            iconUrl = ext.iconUrl,
+                            baseUrl = s.baseUrl
+                        )
+                    }
             } else {
-                listOf(MangaSourceOption(id = ext.id, name = ext.name, lang = ext.lang))
+                listOf(
+                    MangaSourceOption(
+                        id = ext.id,
+                        name = ext.name,
+                        lang = ext.lang,
+                        iconUrl = ext.iconUrl,
+                        baseUrl = ext.sources.firstOrNull()?.baseUrl.orEmpty()
+                    )
+                )
             }
         }
     }
@@ -342,6 +372,17 @@ fun MangaScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
+                            val resolvedLogo = remember(src.iconUrl, src.baseUrl) {
+                                resolveFaviconFallback(src.iconUrl, src.baseUrl)
+                            }
+                            val iconFallback: @Composable () -> Unit = {
+                                Icon(
+                                    imageVector = Icons.Outlined.AutoStories,
+                                    contentDescription = null,
+                                    tint = colors.accent,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
                             Box(
                                 modifier = Modifier
                                     .size(40.dp)
@@ -350,12 +391,19 @@ fun MangaScreen(
                                     .border(1.dp, colors.borderSubtle, RoundedCornerShape(11.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.AutoStories,
-                                    contentDescription = null,
-                                    tint = colors.accent,
-                                    modifier = Modifier.size(19.dp)
-                                )
+                                if (resolvedLogo != null) {
+                                    SubcomposeAsyncImage(
+                                        model = resolvedLogo,
+                                        contentDescription = src.name,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                        loading = { iconFallback() },
+                                        error = { iconFallback() },
+                                        success = { SubcomposeAsyncImageContent() }
+                                    )
+                                } else {
+                                    iconFallback()
+                                }
                             }
 
                             Column(

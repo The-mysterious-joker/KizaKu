@@ -504,6 +504,25 @@ class ExtensionRepositoryImpl @Inject constructor(
         val (repo, merged) = prepareParsedRepo(parsed, existingRepo, preloadedExistingPlugins = null)
         repoDao.upsert(repo.toEntity(json))
         pluginDao.upsertAllInTransaction(merged.map { it.toEntity(json) })
+        // Immediately load/reload Stremio addons into the live adapter registry
+        // so they appear in Home -> Select Provider right after install or refresh.
+        if (repo.type == RepoType.STREMIO) {
+            merged.filter { it.repoType == RepoType.STREMIO }.forEach { addon ->
+                runtimeLoader.unloadPlugin(addon.id)
+                if (addon.isEnabled) {
+                    val loadResult = runtimeLoader.loadPlugin(addon)
+                    if (loadResult.isFailure) {
+                        pluginDao.upsert(
+                            addon.copy(
+                                lastError = loadResult.exceptionOrNull()?.message ?: "Failed to load addon"
+                            ).toEntity(json)
+                        )
+                    } else if (addon.lastError != null) {
+                        pluginDao.upsert(addon.copy(lastError = null).toEntity(json))
+                    }
+                }
+            }
+        }
         return repo
     }
 

@@ -90,7 +90,10 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import coil3.compose.SubcomposeAsyncImage
+import coil3.compose.SubcomposeAsyncImageContent
 import com.kestrel.core.designsystem.GlassSearchField
+import com.kestrel.core.designsystem.KestrelImageLoading
 import com.kestrel.core.designsystem.KestrelTheme
 import com.kestrel.core.designsystem.hikariPosterGlow
 import com.kestrel.core.designsystem.kestrelNavClearance
@@ -103,6 +106,7 @@ import com.kestrel.domain.model.MangaExtensionMetadata
 import com.kestrel.domain.model.MangaSummary
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import java.net.URI
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -457,6 +461,22 @@ fun NovelCatalogScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
+                                val novelLogo = remember(ext.iconUrl, baseUrl) {
+                                    KestrelImageLoading.normalizeImageUrl(ext.iconUrl)
+                                        ?: baseUrl?.let { raw ->
+                                            runCatching { URI(raw).host }.getOrNull()
+                                                ?.takeIf { it.isNotBlank() }
+                                                ?.let { host -> "https://www.google.com/s2/favicons?sz=128&domain=$host" }
+                                        }
+                                }
+                                val novelIconFallback: @Composable () -> Unit = {
+                                    Icon(
+                                        imageVector = Icons.Filled.MenuBook,
+                                        contentDescription = null,
+                                        tint = colors.accent,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
                                 Box(
                                     modifier = Modifier
                                         .size(40.dp)
@@ -465,12 +485,19 @@ fun NovelCatalogScreen(
                                         .border(1.dp, colors.borderSubtle, RoundedCornerShape(11.dp)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.MenuBook,
-                                        contentDescription = null,
-                                        tint = colors.accent,
-                                        modifier = Modifier.size(19.dp)
-                                    )
+                                    if (novelLogo != null) {
+                                        SubcomposeAsyncImage(
+                                            model = novelLogo,
+                                            contentDescription = ext.name,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize(),
+                                            loading = { novelIconFallback() },
+                                            error = { novelIconFallback() },
+                                            success = { SubcomposeAsyncImageContent() }
+                                        )
+                                    } else {
+                                        novelIconFallback()
+                                    }
                                 }
 
                                 Column(

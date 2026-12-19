@@ -8,6 +8,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.IOException
+import java.net.SocketTimeoutException
 import java.net.URLDecoder
 import java.net.URLEncoder
 import javax.inject.Inject
@@ -264,10 +266,33 @@ class StremioClient @Inject constructor(
             }
         }
 
-        okHttpClient.newCall(builder.build()).execute().use { response ->
-            if (!response.isSuccessful) error("HTTP ${response.code} from $url")
-            return response.body?.string().orEmpty()
+        val request = builder.build()
+        var lastError: Throwable? = null
+        val maxAttempts = 3
+
+        for (attempt in 1..maxAttempts) {
+            try {
+                okHttpClient.newCall(request).execute().use { response ->
+                    val code = response.code
+                    if (response.isSuccessful) {
+                        return response.body?.string().orEmpty().removePrefix("\uFEFF").trim()
+                    }
+                    val retryable = code == 429 || code == 502 || code == 503 || code == 504
+                    if (!retryable || attempt == maxAttempts) {
+                        error("HTTP $code from $url")
+                    }
+                    lastError = IOException("HTTP $code from $url")
+                }
+            } catch (e: SocketTimeoutException) {
+                lastError = e
+                if (attempt == maxAttempts) throw e
+            } catch (e: IOException) {
+                lastError = e
+                if (attempt == maxAttempts) throw e
+            }
+            runCatching { Thread.sleep(attempt * 500L) }
         }
+        throw lastError ?: IOException("Request failed for $url")
     }
 
     private fun encode(value: String): String =
@@ -275,6 +300,6 @@ class StremioClient @Inject constructor(
 
     companion object {
         private const val BROWSER_USER_AGENT =
-            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
     }
 }

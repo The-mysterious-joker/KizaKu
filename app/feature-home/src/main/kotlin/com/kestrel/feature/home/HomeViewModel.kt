@@ -208,7 +208,7 @@ class HomeViewModel @Inject constructor(
                 catalogRepository.activeProviders,
                 installedPluginMetaFlow
             ) { list, pluginById ->
-                list.filter { it.hasCatalog || it.repoType == RepoType.STREMIO }.map { provider ->
+                list.filter { it.hasCatalog }.map { provider ->
                     val meta = pluginById[provider.pluginId]
                     val animeFlag = MediaType.ANIME in provider.supportedTypes ||
                         MediaType.OVA in provider.supportedTypes ||

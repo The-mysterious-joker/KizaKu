@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -96,6 +97,8 @@ fun LiquidGlassDock(
     val light = KestrelTheme.colors.isLightTheme
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
+    // Keep the dock proportional to the App UI Scale (LocalDensity is scaled, LocalConfiguration is not).
+    val uniformScaleMaxWidth = (LocalConfiguration.current.screenWidthDp.toFloat() - 48f).coerceAtLeast(240f).dp
     val scope = rememberCoroutineScope()
     val count = items.size
     val currentSelected by rememberUpdatedState(selectedIndex)
@@ -121,7 +124,7 @@ fun LiquidGlassDock(
     ) {
         BoxWithConstraints(
             modifier = Modifier
-                .widthIn(max = LiquidDockMaxWidth * clampedScale.coerceIn(0.85f, 1.15f))
+                .widthIn(max = minOf(LiquidDockMaxWidth * clampedScale.coerceIn(0.85f, 1.15f), uniformScaleMaxWidth))
                 .fillMaxWidth(widthFraction)
                 .height(dockHeight)
         ) {

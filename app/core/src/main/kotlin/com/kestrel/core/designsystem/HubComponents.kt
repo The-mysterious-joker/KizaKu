@@ -72,9 +72,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import coil3.compose.AsyncImage
+import coil3.compose.SubcomposeAsyncImage
+import coil3.compose.SubcomposeAsyncImageContent
 import com.kestrel.domain.model.NavBarStyleMode
 import com.kestrel.domain.model.StreamingServiceFilter
 import com.kestrel.domain.model.UserProfile
@@ -401,7 +405,7 @@ fun HubTopBar(
 }
 
 /**
- * Reusable provider logo icon badge with AsyncImage + branded gradient fallback.
+ * Reusable provider logo icon badge with SubcomposeAsyncImage (SVG + PNG/WebP) + branded letter fallback.
  */
 @Composable
 fun ProviderLogoBadge(
@@ -415,9 +419,18 @@ fun ProviderLogoBadge(
     val req = rememberKestrelImageRequest(
         url = iconUrl,
         headers = emptyMap(),
-        width = 96,
-        height = 96
+        width = 128,
+        height = 128
     )
+    val initial = name.trim().take(1).uppercase().ifEmpty { "P" }
+    val fallback: @Composable () -> Unit = {
+        Text(
+            text = initial,
+            color = Color.White,
+            fontWeight = FontWeight.Black,
+            fontSize = (size.value * 0.42f).sp
+        )
+    }
     Box(
         modifier = modifier
             .size(size)
@@ -431,21 +444,99 @@ fun ProviderLogoBadge(
         contentAlignment = Alignment.Center
     ) {
         if (req != null) {
-            AsyncImage(
+            SubcomposeAsyncImage(
                 model = req,
                 contentDescription = name,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(cornerRadius))
+                    .clip(RoundedCornerShape(cornerRadius)),
+                loading = { fallback() },
+                error = { fallback() },
+                success = { SubcomposeAsyncImageContent() }
             )
         } else {
+            fallback()
+        }
+    }
+}
+
+/**
+ * Reusable dark confirmation popup for deleting Stremio addons, plugins, or repositories.
+ */
+@Composable
+fun KestrelDeleteConfirmDialog(
+    title: String,
+    message: String = "Are you sure you want to delete it?",
+    confirmLabel: String = "Yes",
+    dismissLabel: String = "No",
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 28.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color(0xFF17181B))
+                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp))
+                .padding(horizontal = 22.dp, vertical = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             Text(
-                text = name.trim().take(1).uppercase().ifEmpty { "P" },
+                text = title,
                 color = Color.White,
-                fontWeight = FontWeight.Black,
-                fontSize = (size.value * 0.42f).sp
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold
             )
+            Text(
+                text = message,
+                color = Color(0xFFB3B7C0),
+                fontSize = 14.5.sp,
+                lineHeight = 20.sp
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFF2B2D33))
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = dismissLabel,
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFFF07EA0))
+                        .clickable(onClick = onConfirm),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = confirmLabel,
+                        color = Color(0xFF111216),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
         }
     }
 }

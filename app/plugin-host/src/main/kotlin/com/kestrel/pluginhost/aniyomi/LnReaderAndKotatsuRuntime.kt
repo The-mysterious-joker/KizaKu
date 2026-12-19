@@ -1582,6 +1582,110 @@ private fun buildLnReaderSetupScript(defaultSite: String): String = """
 
   var __lnStorageMap = {};
 
+  if (typeof global.console === 'undefined') {
+    global.console = {
+      log: function() {}, warn: function() {}, error: function() {},
+      info: function() {}, debug: function() {}
+    };
+  }
+  var __b64Chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=';
+  if (typeof global.btoa === 'undefined') {
+    global.btoa = function(input) {
+      var str = String(input);
+      var out = '';
+      for (var block = 0, cc, i = 0, map = __b64Chars;
+           str.charAt(i | 0) || (map = '=', i % 1);
+           out += map.charAt(63 & block >> 8 - i % 1 * 8)) {
+        cc = str.charCodeAt(i += 3 / 4);
+        if (cc > 0xFF) throw new Error('btoa failed');
+        block = block << 8 | cc;
+      }
+      return out;
+    };
+  }
+  if (typeof global.atob === 'undefined') {
+    global.atob = function(input) {
+      var str = String(input).replace(/=+$/, '');
+      var out = '';
+      for (var bc = 0, bs = 0, buf, i = 0;
+           (buf = str.charAt(i++));
+           ~buf && (bs = bc % 4 ? bs * 64 + buf : buf, bc++ % 4)
+             ? out += String.fromCharCode(255 & bs >> (-2 * bc & 6))
+             : 0) {
+        buf = __b64Chars.indexOf(buf);
+      }
+      return out;
+    };
+  }
+  if (typeof global.URLSearchParams === 'undefined') {
+    global.URLSearchParams = function URLSearchParams(init) {
+      this._entries = [];
+      if (typeof init === 'string') {
+        init.replace(/^\?/, '').split('&').forEach(function(pair) {
+          if (!pair) return;
+          var idx = pair.indexOf('=');
+          var k = idx >= 0 ? decodeURIComponent(pair.slice(0, idx).replace(/\+/g, ' ')) : decodeURIComponent(pair.replace(/\+/g, ' '));
+          var v = idx >= 0 ? decodeURIComponent(pair.slice(idx + 1).replace(/\+/g, ' ')) : '';
+          this._entries.push([k, v]);
+        }, this);
+      } else if (init && typeof init === 'object') {
+        Object.keys(init).forEach(function(k) {
+          if (init[k] !== undefined && init[k] !== null) this._entries.push([k, String(init[k])]);
+        }, this);
+      }
+    };
+    global.URLSearchParams.prototype.append = function(k, v) { this._entries.push([String(k), String(v)]); };
+    global.URLSearchParams.prototype.set = function(k, v) {
+      var key = String(k);
+      this._entries = this._entries.filter(function(e) { return e[0] !== key; });
+      this._entries.push([key, String(v)]);
+    };
+    global.URLSearchParams.prototype.get = function(k) {
+      for (var i = 0; i < this._entries.length; i++) {
+        if (this._entries[i][0] === String(k)) return this._entries[i][1];
+      }
+      return null;
+    };
+    global.URLSearchParams.prototype.has = function(k) { return this.get(k) !== null; };
+    global.URLSearchParams.prototype.delete = function(k) {
+      var key = String(k);
+      this._entries = this._entries.filter(function(e) { return e[0] !== key; });
+    };
+    global.URLSearchParams.prototype.forEach = function(cb) {
+      this._entries.forEach(function(e) { cb(e[1], e[0], this); }, this);
+    };
+    global.URLSearchParams.prototype.toString = function() {
+      return this._entries.map(function(e) {
+        return encodeURIComponent(e[0]) + '=' + encodeURIComponent(e[1]);
+      }).join('&');
+    };
+  }
+  if (typeof global.URL === 'undefined') {
+    global.URL = function URL(input, base) {
+      var raw = String(input || '').trim();
+      if (base && !/^https?:\/\//i.test(raw)) {
+        var b = String(base).replace(/\/+$/, '');
+        raw = raw.charAt(0) === '/' ? (b.match(/^https?:\/\/[^\/]+/i) || [b])[0] + raw : b + '/' + raw;
+      }
+      var m = raw.match(/^(https?:)\/\/([^\/?#]+)([^?#]*)(\?[^#]*)?(#.*)?$/i);
+      this.protocol = m ? m[1].toLowerCase() : 'https:';
+      this.host = m ? m[2] : '';
+      this.hostname = this.host.split(':')[0];
+      this.port = this.host.indexOf(':') >= 0 ? this.host.split(':')[1] : '';
+      this.origin = this.protocol + '//' + this.host;
+      this.pathname = m && m[3] ? m[3] : '/';
+      this.search = m && m[4] ? m[4] : '';
+      this.hash = m && m[5] ? m[5] : '';
+      this.href = this.origin + this.pathname + this.search + this.hash;
+      this.searchParams = new global.URLSearchParams(this.search);
+    };
+    global.URL.prototype.toString = function() {
+      var qs = this.searchParams ? this.searchParams.toString() : '';
+      this.search = qs ? '?' + qs : '';
+      return this.origin + this.pathname + this.search + this.hash;
+    };
+  }
+
   if (typeof global.FormData === 'undefined') {
     global.FormData = function FormData() { this._entries = []; };
     global.FormData.prototype.append = function(k, v) {

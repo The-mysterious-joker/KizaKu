@@ -433,9 +433,10 @@ class GitHubRepoDiscoveryService @Inject constructor(
                     val name = manifest.str("name")?.takeIf { it.isNotBlank() } ?: return@forEach
                     val desc = manifest.str("description").orEmpty().ifBlank { "Stremio community addon" }
                     val logo = manifest.str("logo")?.takeIf { it.startsWith("http") }
-                    combined.putIfAbsent(
-                        normalizeUrlKey(transportUrl),
-                        DiscoveredGitHubRepo(
+                    val key = normalizeUrlKey(transportUrl)
+                    val existing = combined[key]
+                    if (existing == null) {
+                        combined[key] = DiscoveredGitHubRepo(
                             id = stableId("stremio_db:$transportUrl"),
                             fullName = "Stremio/${manifest.str("id") ?: name}",
                             displayName = name,
@@ -450,7 +451,9 @@ class GitHubRepoDiscoveryService @Inject constructor(
                             iconUrl = logo,
                             origin = RepoDiscoveryOrigin.COMMUNITY
                         )
-                    )
+                    } else if (existing.iconUrl.isNullOrBlank() && !logo.isNullOrBlank()) {
+                        combined[key] = existing.copy(iconUrl = logo)
+                    }
                 }
             }
         }
@@ -458,7 +461,13 @@ class GitHubRepoDiscoveryService @Inject constructor(
         // 3. Live Stremio Addon Directory Sites (stremio-addons.net / stremio-addons.com)
         val siteAddons = scrapeStremioAddonSites()
         siteAddons.forEach { addon ->
-            combined.putIfAbsent(normalizeUrlKey(addon.manifestUrl), addon)
+            val key = normalizeUrlKey(addon.manifestUrl)
+            val existing = combined[key]
+            if (existing == null) {
+                combined[key] = addon
+            } else if (existing.iconUrl.isNullOrBlank() && !addon.iconUrl.isNullOrBlank()) {
+                combined[key] = existing.copy(iconUrl = addon.iconUrl)
+            }
         }
 
         val list = combined.values.toList()
@@ -1112,6 +1121,7 @@ class GitHubRepoDiscoveryService @Inject constructor(
                 stars = 990,
                 isCurated = true,
                 estimatedProviderCount = 1,
+                iconUrl = "https://torrentio.strem.fun/images/logo_v1.png",
                 origin = RepoDiscoveryOrigin.COMMUNITY
             ),
             DiscoveredGitHubRepo(
@@ -1126,6 +1136,7 @@ class GitHubRepoDiscoveryService @Inject constructor(
                 stars = 860,
                 isCurated = true,
                 estimatedProviderCount = 1,
+                iconUrl = "https://raw.githubusercontent.com/mhdzumair/MediaFusion/main/resources/images/mediafusion_logo.png",
                 origin = RepoDiscoveryOrigin.COMMUNITY
             ),
             DiscoveredGitHubRepo(
@@ -1140,6 +1151,7 @@ class GitHubRepoDiscoveryService @Inject constructor(
                 stars = 780,
                 isCurated = true,
                 estimatedProviderCount = 1,
+                iconUrl = "https://raw.githubusercontent.com/g0ldyy/comet/refs/heads/main/comet/assets/icon.png",
                 origin = RepoDiscoveryOrigin.COMMUNITY
             ),
             DiscoveredGitHubRepo(
@@ -1154,6 +1166,7 @@ class GitHubRepoDiscoveryService @Inject constructor(
                 stars = 740,
                 isCurated = true,
                 estimatedProviderCount = 1,
+                iconUrl = "https://play-lh.googleusercontent.com/TBRwjS_qfJCSj1m7zZB93FnpJM5fSpMA_wUlFDLxWAb45T9RmwBvQd5cWR5viJJOhkI",
                 origin = RepoDiscoveryOrigin.COMMUNITY
             ),
             DiscoveredGitHubRepo(
@@ -1168,6 +1181,7 @@ class GitHubRepoDiscoveryService @Inject constructor(
                 stars = 620,
                 isCurated = true,
                 estimatedProviderCount = 1,
+                iconUrl = "https://peerflix.mov/static/logo.png",
                 origin = RepoDiscoveryOrigin.COMMUNITY
             ),
             DiscoveredGitHubRepo(
@@ -1182,6 +1196,7 @@ class GitHubRepoDiscoveryService @Inject constructor(
                 stars = 610,
                 isCurated = true,
                 estimatedProviderCount = 1,
+                iconUrl = "https://94c8cb9f702d-tmdb-addon.baby-beamup.club/logo.png",
                 origin = RepoDiscoveryOrigin.COMMUNITY
             ),
             DiscoveredGitHubRepo(
@@ -1196,6 +1211,7 @@ class GitHubRepoDiscoveryService @Inject constructor(
                 stars = 690,
                 isCurated = true,
                 estimatedProviderCount = 1,
+                iconUrl = "https://i.imgur.com/7N6XGoO.png",
                 origin = RepoDiscoveryOrigin.COMMUNITY
             ),
             DiscoveredGitHubRepo(
@@ -1210,6 +1226,7 @@ class GitHubRepoDiscoveryService @Inject constructor(
                 stars = 750,
                 isCurated = true,
                 estimatedProviderCount = 1,
+                iconUrl = "https://www.strem.io/images/addons/opensubtitles-logo.png",
                 origin = RepoDiscoveryOrigin.COMMUNITY
             ),
             DiscoveredGitHubRepo(

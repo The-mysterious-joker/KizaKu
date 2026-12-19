@@ -5,6 +5,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
@@ -51,13 +52,18 @@ import com.kestrel.core.ui.resolveKestrelChromaTokens
 import com.kestrel.data.notifications.KestrelNotificationHelper
 import com.kestrel.data.preferences.AppPreferences
 import com.kestrel.domain.model.KestrelPlugState
+import com.kestrel.domain.model.RepoType
+import com.kestrel.domain.repository.ExtensionRepository
 import com.kestrel.domain.repository.IntegrationRepository
+import com.kestrel.domain.repository.MangaRepository
 import com.kestrel.domain.repository.SmartNotificationRepository
 import com.lagradost.cloudstream3.CommonActivity
 import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import java.net.URLDecoder
+import java.util.Locale
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -71,6 +77,12 @@ class MainActivity : com.hikari.app.MainActivity() {
 
     @Inject
     lateinit var integrationRepository: Lazy<IntegrationRepository>
+
+    @Inject
+    lateinit var extensionRepository: Lazy<ExtensionRepository>
+
+    @Inject
+    lateinit var mangaRepository: Lazy<MangaRepository>
 
     private var deepLinkTargetState = mutableStateOf<String?>(null)
 
@@ -106,6 +118,7 @@ class MainActivity : com.hikari.app.MainActivity() {
         val initialCustomize = appPreferences.getCachedCustomizeSettings()
         deepLinkTargetState.value = intent?.getStringExtra(KestrelNotificationHelper.EXTRA_NAV_TARGET)
         handleAuthDeepLink(intent)
+        handleInstallDeepLink(intent)
 
         setContent {
             val appearance by appPreferences.appAppearanceSettings.collectAsState(
@@ -247,6 +260,7 @@ class MainActivity : com.hikari.app.MainActivity() {
             deepLinkTargetState.value = target
         }
         handleAuthDeepLink(intent)
+        handleInstallDeepLink(intent)
     }
 
     private fun handleAuthDeepLink(intent: Intent?) {
@@ -271,6 +285,116 @@ class MainActivity : com.hikari.app.MainActivity() {
                     }
                 }
             }
+        }
+    }
+
+    private fun handleInstallDeepLink(intent: Intent?) {
+        val data = intent?.data ?: return
+        val scheme = data.scheme?.lowercase(Locale.US) ?: return
+        if (scheme == "kestrel" && data.host.equals("auth", ignoreCase = true)) return
+
+        val isKnownScheme = scheme in setOf(
+            "stremio", "cloudstreamrepo", "cloudstream", "nuvio",
+            "tachiyomi", "mihon", "aniyomi", "mangayomi",
+            "lnreader", "ireader", "kizaku", "kestrel"
+        )
+        val isManifestHttpLink = (scheme == "http" || scheme == "https") && (
+            data.host.equals("web.stremio.com", ignoreCase = true) ||
+                data.host.equals("web.strem.io", ignoreCase = true) ||
+                data.toString().contains("manifest.json", ignoreCase = true) ||
+                data.toString().contains("repo.json", ignoreCase = true)
+            )
+        if (!isKnownScheme && !isManifestHttpLink) return
+
+        val isMangaScheme = scheme in setOf("tachiyomi", "mihon", "aniyomi", "mangayomi", "lnreader", "ireader") ||
+            ((scheme == "kizaku" || scheme == "kestrel") &&
+                (data.host.equals("manga", ignoreCase = true) || data.host.equals("novel", ignoreCase = true)))
+        val isStremioScheme = scheme == "stremio" ||
+            data.host.equals("web.stremio.com", ignoreCase = true) ||
+            data.host.equals("web.strem.io", ignoreCase = true) ||
+            data.toString().contains("manifest.json", ignoreCase = true) ||
+            ((scheme == "kizaku" || scheme == "kestrel") &&
+                (data.host.equals("stremio", ignoreCase = true) || data.host.equals("addon", ignoreCase = true)))
+
+        val installUrl = extractInstallTargetUrl(data) ?: return
+
+        // Clear intent data so rotation/recreation doesn't re-install the link.
+        intent.data = null
+
+        lifecycleScope.launch(Dispatchers.IO) {
+            if (isMangaScheme) {
+                val res = mangaRepository.get().addRepository(installUrl)
+                launch(Dispatchers.Main) {
+                    res.onSuccess { repo ->
+                        Toast.makeText(this@MainActivity, "Added ${repo.name}", Toast.LENGTH_SHORT).show()
+                        deepLinkTargetState.value = "manga_novel_hub"
+                    }.onFailure { err ->
+                        Toast.makeText(this@MainActivity, err.message ?: "Failed to add manga/novel repo", Toast.LENGTH_LONG).show()
+                        deepLinkTargetState.value = "manga_novel_hub"
+                    }
+                }
+            } else {
+                val res = extensionRepository.get().addRepository(installUrl)
+                launch(Dispatchers.Main) {
+                    res.onSuccess { repo ->
+                        Toast.makeText(this@MainActivity, "Installed ${repo.name}", Toast.LENGTH_SHORT).show()
+                        deepLinkTargetState.value = when {
+                            repo.type == RepoType.STREMIO || isStremioScheme -> "stremio_addons"
+                            else -> "repo_detail:${repo.id}"
+                        }
+                    }.onFailure { err ->
+                        Toast.makeText(this@MainActivity, err.message ?: "Failed to install link", Toast.LENGTH_LONG).show()
+                        deepLinkTargetState.value = if (isStremioScheme) "stremio_addons" else "plugins"
+                    }
+                }
+            }
+        }
+    }
+
+    private fun extractInstallTargetUrl(uri: Uri): String? {
+        val raw = uri.toString().trim()
+        val scheme = uri.scheme?.lowercase(Locale.US).orEmpty()
+
+        listOf("url", "addon", "manifest", "repo").forEach { key ->
+            val v = uri.getQueryParameter(key)?.trim()
+            if (!v.isNullOrBlank()) {
+                return normalizeSchemeToHttps(decodeIfNeeded(v))
+            }
+        }
+
+        val fragment = uri.encodedFragment.orEmpty()
+        if (fragment.contains("addon=", ignoreCase = true)) {
+            val encoded = fragment.substringAfter("addon=").substringBefore('&')
+            val decoded = decodeIfNeeded(encoded)
+            if (decoded.isNotBlank()) return normalizeSchemeToHttps(decoded)
+        }
+
+        if (scheme !in setOf("http", "https")) {
+            val remainder = raw.substringAfter("://", "").trimStart('/')
+            if (remainder.isNotBlank()) {
+                return normalizeSchemeToHttps(decodeIfNeeded(remainder))
+            }
+            return null
+        }
+
+        return raw
+    }
+
+    private fun normalizeSchemeToHttps(value: String): String {
+        val clean = value.trim()
+        return when {
+            clean.startsWith("http://", ignoreCase = true) || clean.startsWith("https://", ignoreCase = true) -> clean
+            clean.startsWith("stremio://", ignoreCase = true) ->
+                normalizeSchemeToHttps(clean.substring("stremio://".length).trimStart('/'))
+            else -> "https://$clean"
+        }
+    }
+
+    private fun decodeIfNeeded(value: String): String {
+        return if (value.contains("%3A", ignoreCase = true) || value.contains("%2F", ignoreCase = true)) {
+            runCatching { URLDecoder.decode(value, "UTF-8") }.getOrDefault(value)
+        } else {
+            value
         }
     }
 

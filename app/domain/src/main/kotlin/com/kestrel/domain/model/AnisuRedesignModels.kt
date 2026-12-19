@@ -260,7 +260,7 @@ data class AnisuUiRedesignSettings(
     /** Selects Extensions repository design style. */
     val extensionRepoDesign: ExtensionRepoDesignStyle = ExtensionRepoDesignStyle.CLASSIC,
     /** Global application UI scale factor (0.85f..1.20f). */
-    val appUiScale: Float = 1.0f
+    val appUiScale: Float = 0.90f
 )
 
 /**
