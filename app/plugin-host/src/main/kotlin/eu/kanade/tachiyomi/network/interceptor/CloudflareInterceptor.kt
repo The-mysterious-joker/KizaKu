@@ -20,6 +20,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 class CloudflareInterceptor(
     private val context: Context,
@@ -95,13 +96,13 @@ class CloudflareInterceptor(
     private fun solveWithWebView(url: String, userAgent: String): String? {
         val latch = CountDownLatch(1)
         val finished = AtomicBoolean(false)
-        @Volatile var resolvedCookie: String? = null
+        val resolvedCookie = AtomicReference<String?>(null)
         var webView: WebView? = null
         var pollRunnable: Runnable? = null
 
         fun complete(cookie: String?) {
             if (finished.compareAndSet(false, true)) {
-                resolvedCookie = cookie
+                resolvedCookie.set(cookie)
                 latch.countDown()
             }
         }
@@ -170,17 +171,17 @@ class CloudflareInterceptor(
             runCatching {
                 pollRunnable?.let { handler.removeCallbacks(it) }
                 val cm = CookieManager.getInstance()
-                if (resolvedCookie == null) {
-                    resolvedCookie = cm.getCookie(url)?.takeIf { it.contains("cf_clearance") }
+                if (resolvedCookie.get() == null) {
+                    resolvedCookie.set(cm.getCookie(url)?.takeIf { it.contains("cf_clearance") })
                 }
-                if (resolvedCookie != null) {
+                if (resolvedCookie.get() != null) {
                     cm.flush()
                 }
                 webView?.stopLoading()
                 webView?.destroy()
             }
         }
-        return resolvedCookie
+        return resolvedCookie.get()
     }
 
     private fun mergeCookies(existing: String?, solved: String): String {
