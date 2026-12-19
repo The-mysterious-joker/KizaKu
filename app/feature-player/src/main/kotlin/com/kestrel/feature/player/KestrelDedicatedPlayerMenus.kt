@@ -73,7 +73,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.kestrel.core.designsystem.KestrelTheme
 import com.kestrel.core.preferences.KestrelLandscapePlayerStyle
 import com.kestrel.core.preferences.KestrelProgressSliderStyle
@@ -155,8 +155,8 @@ fun DedicatedAudioMenuDrawer(
                 items(audioTracks, key = { it.id }) { track ->
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = if (track.selected) colors.accentDim else colors.surface,
-                        border = BorderStroke(1.dp, if (track.selected) colors.accent else colors.borderSubtle),
+                        color = if (track.isSelected) colors.accentDim else colors.surface,
+                        border = BorderStroke(1.dp, if (track.isSelected) colors.accent else colors.borderSubtle),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onSelectAudio(track) }
@@ -170,17 +170,17 @@ fun DedicatedAudioMenuDrawer(
                             Icon(
                                 Icons.AutoMirrored.Rounded.VolumeUp,
                                 null,
-                                tint = if (track.selected) colors.accent else colors.textSecondary,
+                                tint = if (track.isSelected) colors.accent else colors.textSecondary,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(Modifier.width(12.dp))
                             Text(
                                 text = track.label,
                                 color = colors.textPrimary,
-                                fontWeight = if (track.selected) FontWeight.Bold else FontWeight.Medium,
+                                fontWeight = if (track.isSelected) FontWeight.Bold else FontWeight.Medium,
                                 modifier = Modifier.weight(1f)
                             )
-                            if (track.selected) {
+                            if (track.isSelected) {
                                 Icon(Icons.Outlined.Check, "Selected", tint = colors.accent)
                             }
                         }
@@ -352,7 +352,7 @@ fun DedicatedSubtitleMenuDrawer(
                             SubtitleRadioRow(
                                 label = "None",
                                 subtitle = "No subtitles",
-                                selected = sourceTracks.none { it.selected } && embeddedTracks.none { it.selected },
+                                selected = sourceTracks.none { it.isSelected } && embeddedTracks.none { it.isSelected },
                                 onClick = onDisableSubtitles
                             )
                         }
@@ -360,7 +360,7 @@ fun DedicatedSubtitleMenuDrawer(
                             SubtitleRadioRow(
                                 label = track.label,
                                 subtitle = "Current Stream",
-                                selected = track.selected,
+                                selected = track.isSelected,
                                 onClick = { onSelectSubtitle(track) }
                             )
                         }
@@ -386,7 +386,7 @@ fun DedicatedSubtitleMenuDrawer(
                                 SubtitleRadioRow(
                                     label = track.label,
                                     subtitle = "Embedded Track",
-                                    selected = track.selected,
+                                    selected = track.isSelected,
                                     onClick = { onSelectSubtitle(track) }
                                 )
                             }
@@ -476,7 +476,7 @@ fun DedicatedSubtitleMenuDrawer(
                                     SubtitleRadioRow(
                                         label = track.label,
                                         subtitle = selectedLang,
-                                        selected = track.selected,
+                                        selected = track.isSelected,
                                         onClick = { onSelectSubtitle(track) }
                                     )
                                 }
