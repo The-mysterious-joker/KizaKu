@@ -111,9 +111,7 @@ object KestrelCookieJar : CookieJar {
             setUserAgentForHost(url, userAgent)
         }
         val cmCookie = runCatching {
-            val cm = CookieManager.getInstance()
-            cm.flush()
-            cm.getCookie(url)
+            CookieManager.getInstance().getCookie(url)
         }.getOrNull().orEmpty()
         val combined = listOfNotNull(
             cmCookie.takeIf { it.isNotBlank() },
@@ -261,7 +259,6 @@ object KestrelCookieJar : CookieJar {
             for (c in parsed) {
                 cm.setCookie(url, "${c.name}=${c.value}; path=/")
             }
-            cm.flush()
         }
     }
 

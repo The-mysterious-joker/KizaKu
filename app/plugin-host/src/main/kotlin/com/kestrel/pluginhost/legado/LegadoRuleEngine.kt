@@ -5,6 +5,7 @@ import com.hikari.app.net.Http
 import com.kestrel.core.network.KestrelCookieJar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -29,6 +30,7 @@ import java.net.ProtocolException
 import java.net.URI
 import java.net.URLEncoder
 import java.nio.charset.Charset
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.security.MessageDigest
 import javax.inject.Inject
@@ -124,14 +126,14 @@ class LegadoRuleEngine @Inject constructor(
     private val okHttpClient: OkHttpClient,
     private val json: Json
 ) {
-    // Dedicated fast client so unreachable Legado domains fail in ~8s instead of 25-35s.
+    // Dedicated fast client so unreachable or slow Legado domains fail quickly instead of stalling.
     private val legadoClient: OkHttpClient by lazy {
         okHttpClient.newBuilder()
             .cookieJar(KestrelCookieJar)
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
-            .writeTimeout(10, TimeUnit.SECONDS)
-            .callTimeout(20, TimeUnit.SECONDS)
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(7, TimeUnit.SECONDS)
+            .writeTimeout(6, TimeUnit.SECONDS)
+            .callTimeout(9, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .followRedirects(true)
             .followSslRedirects(true)
@@ -142,10 +144,10 @@ class LegadoRuleEngine @Inject constructor(
         okHttpClient.newBuilder()
             .cookieJar(KestrelCookieJar)
             .protocols(listOf(Protocol.HTTP_1_1))
-            .connectTimeout(12, TimeUnit.SECONDS)
-            .readTimeout(18, TimeUnit.SECONDS)
-            .writeTimeout(12, TimeUnit.SECONDS)
-            .callTimeout(22, TimeUnit.SECONDS)
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(9, TimeUnit.SECONDS)
+            .writeTimeout(6, TimeUnit.SECONDS)
+            .callTimeout(11, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .followRedirects(true)
             .followSslRedirects(true)
@@ -176,73 +178,105 @@ class LegadoRuleEngine @Inject constructor(
 
     suspend fun explore(source: LegadoBookSource, page: Int = 1): List<LegadoSearchBook> =
         withContext(Dispatchers.IO) {
-            val rawExplore = source.exploreUrl.orEmpty().trim()
-            // Many Legado sources emit `"ruleExplore": {}` (non-null empty object) — always fall back to ruleSearch.
-            val rule = source.ruleExplore.effective() ?: source.ruleSearch.effective()
-            val candidates = if (rawExplore.isNotBlank()) {
-                parseExploreCandidateUrls(source, rawExplore)
-            } else {
-                emptyList()
-            }
-
-            var lastErr: Throwable? = null
-            if (rule != null && candidates.isNotEmpty()) {
-                for (entryUrl in candidates.take(4)) {
-                    val expanded = expandTemplateUrl(entryUrl, key = "", page = page, source = source)
-                    val fetchRes = runCatching { fetchUrlSpecWithUrl(source, expanded) }
-                    val pair = fetchRes.getOrNull()
-                    if (pair == null) {
-                        val err = fetchRes.exceptionOrNull()
-                        lastErr = err
-                        if (err != null && isFatalTransportFailure(err)) {
-                            throw err
-                        }
-                        continue
-                    }
-                    val books = extractBookList(source, pair.first, pair.second, rule)
-                        .ifEmpty {
-                            source.ruleSearch.effective()
-                                ?.takeIf { it != rule }
-                                ?.let { extractBookList(source, pair.first, pair.second, it) }
-                                .orEmpty()
-                        }
-                    if (books.isNotEmpty()) return@withContext books
+            val cacheKey = "${source.bookSourceUrl.trimEnd('/')}|$page"
+            exploreCache[cacheKey]?.let { (cachedAt, items) ->
+                if (System.currentTimeMillis() - cachedAt < EXPLORE_CACHE_TTL_MS && items.isNotEmpty()) {
+                    return@withContext items
                 }
+                exploreCache.remove(cacheKey)
             }
 
-            // Fallback to search probes when exploreUrl is absent, category-only, or returned 0 books.
-            val searchBroken = source.bookSourceName.contains("搜索暂不可用") ||
-                source.bookSourceGroup.orEmpty().contains("搜索暂不可用")
-            if (!searchBroken && !source.searchUrl.isNullOrBlank() && source.ruleSearch.effective() != null) {
-                val probeTokens = if (looksChineseSource(source)) listOf("一", "我", "a") else listOf("a", "the")
-                for (token in probeTokens) {
-                    val searchRes = runCatching { search(source, token, page) }
+            val deadlineMs = System.currentTimeMillis() + EXPLORE_BUDGET_MS
+            val result = withTimeoutOrNull(EXPLORE_HARD_TIMEOUT_MS) {
+                val rawExplore = source.exploreUrl.orEmpty().trim()
+                // Many Legado sources emit `"ruleExplore": {}` (non-null empty object) — always fall back to ruleSearch.
+                val rule = source.ruleExplore.effective() ?: source.ruleSearch.effective()
+                val parsedCandidates = if (rawExplore.isNotBlank()) {
+                    parseExploreCandidateUrls(source, rawExplore)
+                } else {
+                    emptyList()
+                }
+                val remembered = workingExploreUrlBySource[source.bookSourceUrl]
+                val candidates = buildList {
+                    if (!remembered.isNullOrBlank()) add(remembered)
+                    parsedCandidates.forEach { if (it != remembered) add(it) }
+                }.take(MAX_EXPLORE_CANDIDATES)
+
+                var lastErr: Throwable? = null
+                if (rule != null && candidates.isNotEmpty()) {
+                    for (entryUrl in candidates) {
+                        if (System.currentTimeMillis() >= deadlineMs) break
+                        val expanded = expandTemplateUrl(entryUrl, key = "", page = page, source = source)
+                        val fetchRes = runCatching { fetchUrlSpecWithUrl(source, expanded) }
+                        val pair = fetchRes.getOrNull()
+                        if (pair == null) {
+                            val err = fetchRes.exceptionOrNull()
+                            lastErr = err
+                            if (err != null && isFatalTransportFailure(err)) {
+                                throw err
+                            }
+                            continue
+                        }
+                        val books = extractBookList(source, pair.first, pair.second, rule)
+                            .ifEmpty {
+                                source.ruleSearch.effective()
+                                    ?.takeIf { it != rule }
+                                    ?.let { extractBookList(source, pair.first, pair.second, it) }
+                                    .orEmpty()
+                            }
+                        if (books.isNotEmpty()) {
+                            workingExploreUrlBySource[source.bookSourceUrl] = entryUrl
+                            cacheExplore(cacheKey, books)
+                            return@withTimeoutOrNull books
+                        }
+                    }
+                }
+
+                // Fallback to a single fast search probe when exploreUrl is absent, category-only, or returned 0 books.
+                val searchBroken = source.bookSourceName.contains("搜索暂不可用") ||
+                    source.bookSourceGroup.orEmpty().contains("搜索暂不可用")
+                if (!searchBroken &&
+                    !source.searchUrl.isNullOrBlank() &&
+                    source.ruleSearch.effective() != null &&
+                    deadlineMs - System.currentTimeMillis() > MIN_STEP_BUDGET_MS
+                ) {
+                    val probeToken = if (looksChineseSource(source)) "一" else "a"
+                    val searchRes = runCatching { search(source, probeToken, page) }
                     val found = searchRes.getOrNull().orEmpty()
-                    if (found.isNotEmpty()) return@withContext found
+                    if (found.isNotEmpty()) {
+                        cacheExplore(cacheKey, found)
+                        return@withTimeoutOrNull found
+                    }
                     val err = searchRes.exceptionOrNull()
                     if (err != null) {
                         lastErr = err
                         if (isFatalTransportFailure(err)) throw err
                     }
                 }
-            }
 
-            // Final fallback: fetch homepage directly with active bookList rule (handles sources with broken searchUrl).
-            if (rule != null && page == 1 &&
-                (source.bookSourceUrl.startsWith("http://", true) || source.bookSourceUrl.startsWith("https://", true))
-            ) {
-                val homeRes = runCatching { fetchUrlSpecWithUrl(source, source.bookSourceUrl) }
-                val homePair = homeRes.getOrNull()
-                if (homePair != null) {
-                    val homeBooks = extractBookList(source, homePair.first, homePair.second, rule)
-                    if (homeBooks.isNotEmpty()) return@withContext homeBooks
-                } else {
-                    lastErr = lastErr ?: homeRes.exceptionOrNull()
+                // Final fallback: fetch homepage directly with active bookList rule (handles sources with broken searchUrl).
+                if (rule != null && page == 1 &&
+                    deadlineMs - System.currentTimeMillis() > MIN_STEP_BUDGET_MS &&
+                    (source.bookSourceUrl.startsWith("http://", true) || source.bookSourceUrl.startsWith("https://", true))
+                ) {
+                    val homeRes = runCatching { fetchUrlSpecWithUrl(source, source.bookSourceUrl) }
+                    val homePair = homeRes.getOrNull()
+                    if (homePair != null) {
+                        val homeBooks = extractBookList(source, homePair.first, homePair.second, rule)
+                        if (homeBooks.isNotEmpty()) {
+                            workingExploreUrlBySource[source.bookSourceUrl] = source.bookSourceUrl
+                            cacheExplore(cacheKey, homeBooks)
+                            return@withTimeoutOrNull homeBooks
+                        }
+                    } else {
+                        lastErr = lastErr ?: homeRes.exceptionOrNull()
+                    }
                 }
-            }
 
-            if (lastErr != null) throw lastErr
-            emptyList()
+                if (lastErr != null) throw lastErr
+                emptyList()
+            }
+            result ?: throw IOException("Source timed out while loading (${source.bookSourceName})")
         }
 
     suspend fun search(source: LegadoBookSource, query: String, page: Int = 1): List<LegadoSearchBook> =
@@ -456,16 +490,22 @@ class LegadoRuleEngine @Inject constructor(
             }
         }
 
-        if (forceWebView && method == "GET") {
-            val rendered = Http.renderPageForWaf(url = fullUrl, headers = headers, timeoutMs = 18_000L)
+        val hostKey = runCatching { URI(fullUrl).host?.lowercase() }.getOrNull().orEmpty()
+        val hostInWafCooldown = hostKey.isNotBlank() &&
+            (wafCooldownUntil[hostKey] ?: 0L) > System.currentTimeMillis()
+
+        if (forceWebView && method == "GET" && !hostInWafCooldown) {
+            val rendered = Http.renderPageForWaf(url = fullUrl, headers = headers, timeoutMs = 10_000L)
             val resolvedFinal = rendered.finalUrl.ifBlank { fullUrl }
             KestrelCookieJar.syncFromWebView(resolvedFinal, rendered.userAgent, rendered.cookies)
             if (resolvedFinal != fullUrl) {
                 KestrelCookieJar.syncFromWebView(fullUrl, rendered.userAgent, rendered.cookies)
             }
             if (rendered.html.isNotBlank() && !isLegadoWafPage(rendered.html)) {
+                wafCooldownUntil.remove(hostKey)
                 return rendered.html to resolvedFinal
             }
+            if (hostKey.isNotBlank()) wafCooldownUntil[hostKey] = System.currentTimeMillis() + WAF_COOLDOWN_MS
         }
 
         val reqBuilder = Request.Builder().url(fullUrl).headers(headers.toHeaders())
@@ -484,14 +524,18 @@ class LegadoRuleEngine @Inject constructor(
             executeWithHttp1Retry(reqBuilder.build(), explicitCharset)
         }
         val (statusCode, finalUrl, decodedBody) = initialFetch.getOrElse { err ->
-            // On EOF / unexpected end of stream / TLS glitches on flaky novel hosts, fall back to WebView.
-            if (method == "GET" && (isStreamResetOrEof(err) || err is IOException)) {
-                val rendered = Http.renderPageForWaf(url = fullUrl, headers = headers, timeoutMs = 20_000L)
+            // On EOF / unexpected end of stream / TLS glitches on flaky novel hosts, try a short WebView fallback.
+            if (method == "GET" && !hostInWafCooldown && !isFatalTransportFailure(err) &&
+                (isStreamResetOrEof(err) || err is IOException)
+            ) {
+                val rendered = Http.renderPageForWaf(url = fullUrl, headers = headers, timeoutMs = 10_000L)
                 val resolvedFinal = rendered.finalUrl.ifBlank { fullUrl }
                 KestrelCookieJar.syncFromWebView(resolvedFinal, rendered.userAgent, rendered.cookies)
                 if (rendered.html.isNotBlank() && !isLegadoWafPage(rendered.html)) {
+                    wafCooldownUntil.remove(hostKey)
                     return rendered.html to resolvedFinal
                 }
+                if (hostKey.isNotBlank()) wafCooldownUntil[hostKey] = System.currentTimeMillis() + WAF_COOLDOWN_MS
             }
             throw err
         }
@@ -501,6 +545,9 @@ class LegadoRuleEngine @Inject constructor(
             (statusCode == 403 || statusCode == 503 || statusCode == 429) ||
             isLegadoWafPage(decodedBody)
         if (needsWafFallback) {
+            if (hostInWafCooldown) {
+                throw IllegalStateException("Site blocked request (HTTP $statusCode) — Cloudflare/WAF verification required")
+            }
             val wafTarget = when {
                 !gatekeeperUrl.isNullOrBlank() -> gatekeeperUrl
                 method == "GET" -> fullUrl
@@ -509,7 +556,7 @@ class LegadoRuleEngine @Inject constructor(
             val rendered = Http.renderPageForWaf(
                 url = wafTarget,
                 headers = headers,
-                timeoutMs = 22_000L
+                timeoutMs = 12_000L
             )
             val resolvedFinal = rendered.finalUrl.ifBlank { fullUrl }
             KestrelCookieJar.syncFromWebView(resolvedFinal, rendered.userAgent, rendered.cookies)
@@ -539,6 +586,7 @@ class LegadoRuleEngine @Inject constructor(
                 }
             }
             if (isLegadoWafPage(rendered.html) || isLegadoWafPage(decodedBody) || statusCode in listOf(403, 503)) {
+                if (hostKey.isNotBlank()) wafCooldownUntil[hostKey] = System.currentTimeMillis() + WAF_COOLDOWN_MS
                 throw IllegalStateException("Site blocked request (HTTP $statusCode) — Cloudflare/WAF verification required")
             }
         }
@@ -1278,7 +1326,25 @@ class LegadoRuleEngine @Inject constructor(
         return runCatching { URI(baseUrl).resolve(clean).toString() }.getOrDefault(clean)
     }
 
+    private fun cacheExplore(key: String, items: List<LegadoSearchBook>) {
+        if (items.isNotEmpty()) {
+            if (exploreCache.size > 60) exploreCache.clear()
+            exploreCache[key] = System.currentTimeMillis() to items
+        }
+    }
+
     private companion object {
+        private const val EXPLORE_CACHE_TTL_MS = 5 * 60_000L
+        private const val EXPLORE_BUDGET_MS = 16_000L
+        private const val EXPLORE_HARD_TIMEOUT_MS = 19_000L
+        private const val MIN_STEP_BUDGET_MS = 2_000L
+        private const val MAX_EXPLORE_CANDIDATES = 2
+        private const val WAF_COOLDOWN_MS = 45_000L
+
+        private val exploreCache = ConcurrentHashMap<String, Pair<Long, List<LegadoSearchBook>>>()
+        private val workingExploreUrlBySource = ConcurrentHashMap<String, String>()
+        private val wafCooldownUntil = ConcurrentHashMap<String, Long>()
+
         val DEFAULT_UA: String
             get() = KestrelCookieJar.getEffectiveUserAgent()
 

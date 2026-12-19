@@ -255,6 +255,20 @@ class CloudflareInterceptor(
         val encoding = response.header("Content-Encoding").orEmpty().lowercase()
         val snippet = peekDecodedText(response, 32_768L)
 
+        // Fast-skip signed API JSON token/key/captcha errors (e.g. MangaFire /api/v2/ returning
+        // {"code":"missing_token"|"key_retired"|"invalid_token"} or {"error":"captcha_required"}).
+        // WebView Cloudflare polling cannot solve these and only wastes 20+ seconds before returning 403.
+        if ("application/json" in contentType && snippet.isNotBlank()) {
+            val lowerJson = snippet.lowercase()
+            if (""missing_token"" in lowerJson ||
+                ""key_retired"" in lowerJson ||
+                ""invalid_token"" in lowerJson ||
+                ""captcha_required"" in lowerJson
+            ) {
+                return ChallengeInfo(isChallenge = false)
+            }
+        }
+
         // Gatekeeper JSON challenge (e.g. {"challenge_url":"/__gatekeeper_challenge/start?...","error":"challenge_required"})
         if ("challenge_url" in snippet && "challenge_required" in snippet) {
             val resolved = extractGatekeeperUrl(snippet, requestUrl)

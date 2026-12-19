@@ -475,7 +475,7 @@ class MangaReaderViewModel @Inject constructor(
         }
     }
 
-    fun selectChapter(index: Int) {
+    fun selectChapter(index: Int, allowAutoRefreshChapters: Boolean = true) {
         val chapters = _uiState.value.chapters
         val chapter = chapters.getOrNull(index) ?: return
         _uiState.update {
@@ -497,18 +497,83 @@ class MangaReaderViewModel @Inject constructor(
                     }
                 }
                 .onFailure { err ->
+                    val msg = err.message.orEmpty()
+                    val needsChapterRefresh = allowAutoRefreshChapters && (
+                        msg.contains("refresh chapter", ignoreCase = true) ||
+                            msg.contains("refresh manga", ignoreCase = true)
+                        )
+                    if (needsChapterRefresh) {
+                        val refreshed = mangaRepository.loadMangaDetails(extensionId, sourceId, mangaUrl).getOrNull()
+                        if (refreshed != null && refreshed.chapters.isNotEmpty()) {
+                            val matchIdx = findMatchingChapterIndex(refreshed.chapters, chapter, index)
+                            _uiState.update {
+                                it.copy(
+                                    mangaSummary = refreshed.summary,
+                                    mangaTitle = refreshed.summary.title.ifBlank { it.mangaTitle },
+                                    chapters = refreshed.chapters
+                                )
+                            }
+                            selectChapter(matchIdx, allowAutoRefreshChapters = false)
+                            return@launch
+                        }
+                    }
                     _uiState.update {
                         it.copy(
                             isLoadingPages = false,
-                            pagesError = err.message ?: "Failed to load chapter pages"
+                            pagesError = msg.ifBlank { "Failed to load chapter pages" }
                         )
                     }
                 }
         }
     }
 
+    private fun findMatchingChapterIndex(
+        chapters: List<MangaChapter>,
+        previous: MangaChapter,
+        fallbackIndex: Int
+    ): Int {
+        chapters.indexOfFirst { it.url == previous.url }.takeIf { it >= 0 }?.let { return it }
+        if (previous.chapterNumber > 0f) {
+            chapters.indexOfFirst { it.chapterNumber == previous.chapterNumber }.takeIf { it >= 0 }?.let { return it }
+        }
+        val prevName = previous.name.trim().lowercase()
+        if (prevName.isNotBlank()) {
+            chapters.indexOfFirst { it.name.trim().lowercase() == prevName }.takeIf { it >= 0 }?.let { return it }
+        }
+        return fallbackIndex.coerceIn(0, chapters.lastIndex)
+    }
+
     fun reloadCurrentChapter() {
-        selectChapter(_uiState.value.currentChapterIndex)
+        val st = _uiState.value
+        val msg = st.pagesError.orEmpty()
+        if (msg.contains("refresh chapter", ignoreCase = true) ||
+            msg.contains("refresh manga", ignoreCase = true)
+        ) {
+            val prevChapter = st.currentChapter
+            _uiState.update { it.copy(isLoadingPages = true, pagesError = null, pages = emptyList()) }
+            viewModelScope.launch {
+                val refreshed = mangaRepository.loadMangaDetails(extensionId, sourceId, mangaUrl).getOrNull()
+                if (refreshed != null && refreshed.chapters.isNotEmpty()) {
+                    val matchIdx = if (prevChapter != null) {
+                        findMatchingChapterIndex(refreshed.chapters, prevChapter, st.currentChapterIndex)
+                    } else {
+                        st.currentChapterIndex.coerceIn(0, refreshed.chapters.lastIndex)
+                    }
+                    _uiState.update {
+                        it.copy(
+                            mangaSummary = refreshed.summary,
+                            mangaTitle = refreshed.summary.title.ifBlank { it.mangaTitle },
+                            chapters = refreshed.chapters
+                        )
+                    }
+                    selectChapter(matchIdx, allowAutoRefreshChapters = false)
+                } else {
+                    selectChapter(st.currentChapterIndex, allowAutoRefreshChapters = false)
+                }
+            }
+        } else {
+            selectChapter(st.currentChapterIndex)
+        }
     }
 
     fun onPageChanged(pageIndex: Int) {

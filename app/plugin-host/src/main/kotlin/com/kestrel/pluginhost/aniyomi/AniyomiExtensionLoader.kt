@@ -17,6 +17,7 @@ import com.kestrel.domain.provider.MangaSourceProvider
 import com.kestrel.domain.provider.SourceProvider
 import com.kestrel.pluginhost.AdapterRegistry
 import com.kestrel.pluginhost.PluginSandbox
+import com.kestrel.pluginhost.mangafire.MangaFireV2Provider
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dalvik.system.PathClassLoader
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
@@ -241,7 +242,7 @@ class AniyomiExtensionLoader @Inject constructor(
                         )
                     )
                 } else {
-                    val provider = if (src is Source) {
+                    val rawProvider = if (src is Source) {
                         DirectTachiyomiSourceProvider(
                             source = src,
                             extensionId = metadata.id,
@@ -257,6 +258,15 @@ class AniyomiExtensionLoader @Inject constructor(
                             fallbackLang = metadata.lang,
                             ioDispatcher = ioDispatcher
                         )
+                    }
+                    val provider = if (MangaFireV2Provider.isMangaFireProvider(rawProvider)) {
+                        MangaFireV2Provider(
+                            delegate = rawProvider,
+                            baseClient = okHttpClient,
+                            appContext = context
+                        )
+                    } else {
+                        rawProvider
                     }
                     mangaProviders.add(provider)
                     descriptors.add(
@@ -820,6 +830,22 @@ private class ReflectiveLegacySourceProvider(
             val sChapter = sChapterCls.getMethod("create").invoke(null)
             sChapterCls.getMethod("setUrl", String::class.java).invoke(sChapter, chapter.url)
             sChapterCls.getMethod("setName", String::class.java).invoke(sChapter, chapter.name)
+            runCatching {
+                sChapterCls.getMethod("setChapter_number", Float::class.javaPrimitiveType)
+                    .invoke(sChapter, chapter.chapterNumber)
+            }
+            if (!chapter.scanlator.isNullOrBlank()) {
+                runCatching {
+                    sChapterCls.getMethod("setScanlator", String::class.java)
+                        .invoke(sChapter, chapter.scanlator)
+                }
+            }
+            if (chapter.dateUploadEpochMs > 0L) {
+                runCatching {
+                    sChapterCls.getMethod("setDate_upload", Long::class.javaPrimitiveType)
+                        .invoke(sChapter, chapter.dateUploadEpochMs)
+                }
+            }
             val method = cls.methods.first { it.name == "fetchPageList" }
             val list = awaitRxSingleOrFirst(method.invoke(sourceObj, sChapter)) as? List<*> ?: emptyList<Any>()
             list.mapIndexedNotNull { idx, p ->

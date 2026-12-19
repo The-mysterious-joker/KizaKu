@@ -16,6 +16,7 @@ import com.kestrel.domain.model.MangaPage
 import com.kestrel.domain.model.MangaSummary
 import com.kestrel.domain.model.NovelChapterContent
 import com.kestrel.domain.provider.MangaSourceProvider
+import com.kestrel.pluginhost.mangafire.MangaFireV2Provider
 import com.kestrel.pluginhost.nuvio.JsExecutionLane
 import com.kestrel.pluginhost.nuvio.NuvioJsEngine
 import kotlinx.coroutines.CoroutineDispatcher
@@ -174,8 +175,16 @@ class LnReaderAndKotatsuRuntime @Inject constructor(
                 ioDispatcher = ioDispatcher
             )
         }
-        kotatsuProviders[metadata.id] = provider
-        return provider
+        val effectiveProvider = if (MangaFireV2Provider.isMangaFireProvider(provider)) {
+            MangaFireV2Provider(
+                delegate = provider,
+                baseClient = okHttpClient
+            )
+        } else {
+            provider
+        }
+        kotatsuProviders[metadata.id] = effectiveProvider
+        return effectiveProvider
     }
 
     fun unload(extensionId: String) {
