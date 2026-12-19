@@ -260,10 +260,10 @@ class CloudflareInterceptor(
         // WebView Cloudflare polling cannot solve these and only wastes 20+ seconds before returning 403.
         if ("application/json" in contentType && snippet.isNotBlank()) {
             val lowerJson = snippet.lowercase()
-            if (""missing_token"" in lowerJson ||
-                ""key_retired"" in lowerJson ||
-                ""invalid_token"" in lowerJson ||
-                ""captcha_required"" in lowerJson
+            if ("\"missing_token\"" in lowerJson ||
+                "\"key_retired\"" in lowerJson ||
+                "\"invalid_token\"" in lowerJson ||
+                "\"captcha_required\"" in lowerJson
             ) {
                 return ChallengeInfo(isChallenge = false)
             }
