@@ -22,8 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -147,51 +145,8 @@ fun ShiopaShowcaseHeader(
                 }
             }
 
-            val categories = remember {
-                listOf<Pair<String, HomeDiscoverType?>>(
-                    "All" to null,
-                    "Movies" to HomeDiscoverType.MOVIES,
-                    "TV Shows" to HomeDiscoverType.TV_SHOWS,
-                    "Anime" to HomeDiscoverType.ANIME,
-                    "For You" to HomeDiscoverType.FOR_YOU
-                )
-            }
-            LazyRow(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(horizontal = 2.dp)
-            ) {
-                itemsIndexed(categories, key = { _, pair -> pair.first }) { _, (label, type) ->
-                    val selected = activeDiscoverType == type
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (selected) accent else topOrbBg)
-                            .border(
-                                1.dp,
-                                if (selected) accent else topOrbBorder,
-                                CircleShape
-                            )
-                            .clickable {
-                                if (onSelectDiscoverType != null) {
-                                    onSelectDiscoverType(type)
-                                } else {
-                                    onOpenProviderPicker()
-                                }
-                            }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = label,
-                            color = if (selected) onAccent else topOrbTint,
-                            fontSize = 12.5.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
+            // Type & genre pills removed from the top strip; keep orbs pinned to the right.
+            Spacer(modifier = Modifier.weight(1f))
 
             Box(
                 modifier = Modifier

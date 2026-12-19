@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.snapshotFlow
 import com.kestrel.core.designsystem.KizakuLiveRecommendationsStore
+import com.kestrel.domain.model.DefaultHomeGenreFilters
 import com.kestrel.domain.model.HomeDiscoverType
 import com.kestrel.domain.model.HomeGenreFilter
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -470,6 +471,16 @@ fun AnisuHomeScreen(
                                 accent = accent,
                                 onAccent = onAccent,
                                 onClick = { onSelectDiscoverType(if (active && activeDiscoverGenre == null) null else t) }
+                            )
+                        }
+                        itemsIndexed(DefaultHomeGenreFilters, key = { _, g -> "genre_${g.id}" }) { _, g ->
+                            val active = activeDiscoverGenre?.id == g.id
+                            HomeFilterPill(
+                                label = g.name,
+                                selected = active,
+                                accent = accent,
+                                onAccent = onAccent,
+                                onClick = { onSelectDiscoverGenre(if (active) null else g) }
                             )
                         }
                     }
