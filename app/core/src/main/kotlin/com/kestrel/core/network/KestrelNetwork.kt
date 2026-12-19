@@ -141,20 +141,31 @@ object KestrelCookieJar : CookieJar {
                 title.contains("ddos-guard") ||
                 title.contains("you are being redirected") ||
                 title == "access denied" ||
-                title == "cloudflare"
+                title == "cloudflare" ||
+                title.contains("请求被禁止访问") ||
+                title.contains("访问被拒绝") ||
+                title.contains("访问受限") ||
+                title.contains("安全验证") ||
+                title.contains("人机验证") ||
+                title.contains("浏览器验证")
         if (isChallengeTitle) return true
 
         val hasHardCfInterstitial =
             "id=\"challenge-form\"" in head ||
                 "id='challenge-form'" in head ||
                 "cf-browser-verification" in head ||
+                "cf-turnstile" in head ||
+                "cdn-cgi/challenge-platform" in head ||
                 "__cf_chl_opt" in head ||
+                "__cf_chl_tk" in head ||
                 "id=\"cf-wrapper\"" in head ||
                 "class=\"cf-error-details\"" in head ||
                 "checking if the site connection is secure" in head ||
                 "enable javascript and cookies to continue" in head ||
                 "checking your browser before accessing" in head ||
-                "ddos-guard" in head
+                "ddos-guard" in head ||
+                "__gatekeeper_challenge" in head ||
+                "\"challenge_required\"" in head
         if (hasHardCfInterstitial) return true
 
         val hasJustAMomentHeading =
@@ -164,6 +175,8 @@ object KestrelCookieJar : CookieJar {
         if (html.length < 16_384) {
             if ("verify you are human" in head && ("cloudflare" in head || "ray id" in head)) return true
             if ("attention required! | cloudflare" in head) return true
+            if ("请求被禁止访问" in head || "访问过于频繁" in head || "安全验证" in head || "人机验证" in head) return true
+            if ("challenge_url" in head && "challenge_required" in head) return true
         }
         return false
     }

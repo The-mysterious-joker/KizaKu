@@ -50,7 +50,7 @@ abstract class HttpSource : CatalogueSource {
     protected open fun headersBuilder(): Headers.Builder = Headers.Builder().apply {
         add(
             "User-Agent",
-            "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+            com.kestrel.core.network.KestrelCookieJar.getEffectiveUserAgent(baseUrl)
         )
         add("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8")
         add("Accept-Language", "en-US,en;q=0.9")

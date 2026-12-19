@@ -7,6 +7,7 @@ import com.kestrel.domain.model.MangaDetails
 import com.kestrel.domain.model.MangaPage
 import com.kestrel.domain.model.MangaSummary
 import com.kestrel.domain.model.NovelChapterContent
+import com.kestrel.core.network.KestrelCookieJar
 import com.kestrel.domain.provider.MangaSourceProvider
 
 /**
@@ -27,10 +28,7 @@ class LegadoNovelProvider(
     override val supportsLatest: Boolean = false
 
     private fun buildHeaders(): Map<String, String> = buildMap {
-        put(
-            "User-Agent",
-            "Mozilla/5.0 (Linux; Android 14; Kestrel) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
-        )
+        put("User-Agent", KestrelCookieJar.getEffectiveUserAgent(baseUrl))
         if (baseUrl.startsWith("http://", ignoreCase = true) ||
             baseUrl.startsWith("https://", ignoreCase = true)
         ) {

@@ -4,8 +4,10 @@ package com.kestrel.pluginhost.aniyomi
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.util.Log
+import com.hikari.app.HikariApp
 import com.kestrel.core.di.IoDispatcher
 import com.kestrel.core.network.KestrelCookieJar
+import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
 import com.kestrel.domain.model.MangaCatalogPage
 import com.kestrel.domain.model.MangaChapter
 import com.kestrel.domain.model.MangaDetails
@@ -1053,12 +1055,21 @@ private class KestrelKotatsuLoaderContext(
     private val nuvioJsEngine: NuvioJsEngine
 ) : MangaLoaderContext() {
 
-    override val cookieJar: CookieJar = InMemoryKotatsuCookieJar()
+    override val cookieJar: CookieJar = KestrelCookieJar
 
     override val httpClient: OkHttpClient = baseClient.newBuilder()
-        .cookieJar(cookieJar)
+        .cookieJar(KestrelCookieJar)
+        .retryOnConnectionFailure(true)
         .followRedirects(true)
         .followSslRedirects(true)
+        .apply {
+            val ctx = HikariApp.mainActivity ?: HikariApp.instance
+            if (ctx != null && interceptors().none { it is CloudflareInterceptor }) {
+                addInterceptor(
+                    CloudflareInterceptor(ctx) { KestrelCookieJar.getEffectiveUserAgent() }
+                )
+            }
+        }
         .build()
 
     private val configs = ConcurrentHashMap<String, MangaSourceConfig>()
@@ -1066,7 +1077,7 @@ private class KestrelKotatsuLoaderContext(
     override fun getConfig(source: MangaSource): MangaSourceConfig =
         configs.getOrPut(source.name) { DefaultKotatsuSourceConfig() }
 
-    override fun getDefaultUserAgent(): String = DEFAULT_UA
+    override fun getDefaultUserAgent(): String = KestrelCookieJar.getEffectiveUserAgent()
 
     @Deprecated("Provide a base url")
     override suspend fun evaluateJs(script: String): String? = evaluateJs("", script, 12_000L)
@@ -1172,7 +1183,7 @@ class RealKotatsuMangaSourceProvider(
 
     private fun buildHeadersMap(): Map<String, String> {
         val out = LinkedHashMap<String, String>()
-        out["User-Agent"] = DEFAULT_UA
+        out["User-Agent"] = KestrelCookieJar.getEffectiveUserAgent(baseUrl)
         runCatching {
             val h = parser.getRequestHeaders()
             for (i in 0 until h.size) {

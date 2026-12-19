@@ -296,19 +296,23 @@ class MainActivity : com.hikari.app.MainActivity() {
         val isKnownScheme = scheme in setOf(
             "stremio", "cloudstreamrepo", "cloudstream", "nuvio",
             "tachiyomi", "mihon", "aniyomi", "mangayomi",
-            "lnreader", "ireader", "kizaku", "kestrel"
+            "lnreader", "ireader", "legado", "yuedu", "kizaku", "kestrel"
         )
         val isManifestHttpLink = (scheme == "http" || scheme == "https") && (
             data.host.equals("web.stremio.com", ignoreCase = true) ||
                 data.host.equals("web.strem.io", ignoreCase = true) ||
                 data.toString().contains("manifest.json", ignoreCase = true) ||
-                data.toString().contains("repo.json", ignoreCase = true)
+                data.toString().contains("repo.json", ignoreCase = true) ||
+                data.toString().contains("booksource.json", ignoreCase = true)
             )
         if (!isKnownScheme && !isManifestHttpLink) return
 
-        val isMangaScheme = scheme in setOf("tachiyomi", "mihon", "aniyomi", "mangayomi", "lnreader", "ireader") ||
+        val isMangaScheme = scheme in setOf(
+            "tachiyomi", "mihon", "aniyomi", "mangayomi", "lnreader", "ireader", "legado", "yuedu"
+        ) ||
             ((scheme == "kizaku" || scheme == "kestrel") &&
-                (data.host.equals("manga", ignoreCase = true) || data.host.equals("novel", ignoreCase = true)))
+                (data.host.equals("manga", ignoreCase = true) || data.host.equals("novel", ignoreCase = true))) ||
+            data.toString().contains("booksource.json", ignoreCase = true)
         val isStremioScheme = scheme == "stremio" ||
             data.host.equals("web.stremio.com", ignoreCase = true) ||
             data.host.equals("web.strem.io", ignoreCase = true) ||
@@ -355,7 +359,7 @@ class MainActivity : com.hikari.app.MainActivity() {
         val raw = uri.toString().trim()
         val scheme = uri.scheme?.lowercase(Locale.US).orEmpty()
 
-        listOf("url", "addon", "manifest", "repo").forEach { key ->
+        listOf("url", "addon", "manifest", "repo", "src").forEach { key ->
             val v = uri.getQueryParameter(key)?.trim()
             if (!v.isNullOrBlank()) {
                 return normalizeSchemeToHttps(decodeIfNeeded(v))

@@ -15,6 +15,7 @@ import kotlinx.serialization.json.contentOrNull
 import okhttp3.Headers.Companion.toHeaders
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
@@ -22,6 +23,9 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import org.mozilla.javascript.Context
 import org.mozilla.javascript.ScriptableObject
+import java.io.EOFException
+import java.io.IOException
+import java.net.ProtocolException
 import java.net.URI
 import java.net.URLEncoder
 import java.nio.charset.Charset
@@ -123,10 +127,26 @@ class LegadoRuleEngine @Inject constructor(
     // Dedicated fast client so unreachable Legado domains fail in ~8s instead of 25-35s.
     private val legadoClient: OkHttpClient by lazy {
         okHttpClient.newBuilder()
-            .connectTimeout(8, TimeUnit.SECONDS)
-            .readTimeout(12, TimeUnit.SECONDS)
+            .cookieJar(KestrelCookieJar)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
             .writeTimeout(10, TimeUnit.SECONDS)
-            .callTimeout(15, TimeUnit.SECONDS)
+            .callTimeout(20, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+    }
+
+    private val legadoHttp1Client: OkHttpClient by lazy {
+        okHttpClient.newBuilder()
+            .cookieJar(KestrelCookieJar)
+            .protocols(listOf(Protocol.HTTP_1_1))
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(18, TimeUnit.SECONDS)
+            .writeTimeout(12, TimeUnit.SECONDS)
+            .callTimeout(22, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
             .followRedirects(true)
             .followSslRedirects(true)
             .build()
@@ -134,22 +154,31 @@ class LegadoRuleEngine @Inject constructor(
 
     private fun isFatalTransportFailure(t: Throwable): Boolean {
         val msg = t.message.orEmpty().lowercase()
-        return t is java.net.SocketTimeoutException ||
-            t is java.net.UnknownHostException ||
+        return t is java.net.UnknownHostException ||
             t is java.net.ConnectException ||
-            "captcha" in msg ||
-            "cloudflare" in msg ||
-            "webview" in msg ||
-            "failed to connect" in msg ||
             "unable to resolve host" in msg ||
-            "timeout" in msg ||
-            "timed out" in msg
+            "failed to connect" in msg
     }
+
+    private fun isStreamResetOrEof(t: Throwable): Boolean {
+        val msg = t.message.orEmpty().lowercase()
+        return t is EOFException ||
+            t is ProtocolException ||
+            "unexpected end of stream" in msg ||
+            "stream was reset" in msg ||
+            "connection reset" in msg ||
+            "broken pipe" in msg ||
+            "eof" in msg
+    }
+
+    private fun LegadoRuleSearch?.effective(): LegadoRuleSearch? =
+        this?.takeIf { !it.bookList.isNullOrBlank() }
 
     suspend fun explore(source: LegadoBookSource, page: Int = 1): List<LegadoSearchBook> =
         withContext(Dispatchers.IO) {
             val rawExplore = source.exploreUrl.orEmpty().trim()
-            val rule = source.ruleExplore ?: source.ruleSearch
+            // Many Legado sources emit `"ruleExplore": {}` (non-null empty object) — always fall back to ruleSearch.
+            val rule = source.ruleExplore.effective() ?: source.ruleSearch.effective()
             val candidates = if (rawExplore.isNotBlank()) {
                 parseExploreCandidateUrls(source, rawExplore)
             } else {
@@ -158,7 +187,7 @@ class LegadoRuleEngine @Inject constructor(
 
             var lastErr: Throwable? = null
             if (rule != null && candidates.isNotEmpty()) {
-                for (entryUrl in candidates.take(3)) {
+                for (entryUrl in candidates.take(4)) {
                     val expanded = expandTemplateUrl(entryUrl, key = "", page = page, source = source)
                     val fetchRes = runCatching { fetchUrlSpecWithUrl(source, expanded) }
                     val pair = fetchRes.getOrNull()
@@ -171,13 +200,21 @@ class LegadoRuleEngine @Inject constructor(
                         continue
                     }
                     val books = extractBookList(source, pair.first, pair.second, rule)
+                        .ifEmpty {
+                            source.ruleSearch.effective()
+                                ?.takeIf { it != rule }
+                                ?.let { extractBookList(source, pair.first, pair.second, it) }
+                                .orEmpty()
+                        }
                     if (books.isNotEmpty()) return@withContext books
                 }
             }
 
             // Fallback to search probes when exploreUrl is absent, category-only, or returned 0 books.
-            if (!source.searchUrl.isNullOrBlank() && source.ruleSearch != null) {
-                val probeTokens = if (looksChineseSource(source)) listOf("一", "a") else listOf("a", "the")
+            val searchBroken = source.bookSourceName.contains("搜索暂不可用") ||
+                source.bookSourceGroup.orEmpty().contains("搜索暂不可用")
+            if (!searchBroken && !source.searchUrl.isNullOrBlank() && source.ruleSearch.effective() != null) {
+                val probeTokens = if (looksChineseSource(source)) listOf("一", "我", "a") else listOf("a", "the")
                 for (token in probeTokens) {
                     val searchRes = runCatching { search(source, token, page) }
                     val found = searchRes.getOrNull().orEmpty()
@@ -187,6 +224,20 @@ class LegadoRuleEngine @Inject constructor(
                         lastErr = err
                         if (isFatalTransportFailure(err)) throw err
                     }
+                }
+            }
+
+            // Final fallback: fetch homepage directly with active bookList rule (handles sources with broken searchUrl).
+            if (rule != null && page == 1 &&
+                (source.bookSourceUrl.startsWith("http://", true) || source.bookSourceUrl.startsWith("https://", true))
+            ) {
+                val homeRes = runCatching { fetchUrlSpecWithUrl(source, source.bookSourceUrl) }
+                val homePair = homeRes.getOrNull()
+                if (homePair != null) {
+                    val homeBooks = extractBookList(source, homePair.first, homePair.second, rule)
+                    if (homeBooks.isNotEmpty()) return@withContext homeBooks
+                } else {
+                    lastErr = lastErr ?: homeRes.exceptionOrNull()
                 }
             }
 
@@ -349,7 +400,7 @@ class LegadoRuleEngine @Inject constructor(
         return nodes.mapNotNull { node ->
             val name = evaluateNodeString(node, rule.name, pageUrl, source).trim()
             val urlRaw = evaluateNodeString(node, rule.bookUrl, pageUrl, source).trim()
-            if (name.isBlank() || urlRaw.isBlank()) return@mapNotNull null
+            if (name.isBlank() || urlRaw.isBlank() || urlRaw.contains("gotoPage(")) return@mapNotNull null
             var rawCover = evaluateNodeString(node, rule.coverUrl, pageUrl, source).trim()
             if (rawCover.isBlank() && node is RuleNode.Html) {
                 rawCover = node.element.selectFirst("img")?.let { extractBestImageUrl(it) }.orEmpty()
@@ -429,22 +480,36 @@ class LegadoRuleEngine @Inject constructor(
             reqBuilder.get()
         }
 
-        val (statusCode, finalUrl, decodedBody) = legadoClient.newCall(reqBuilder.build()).execute().use { resp ->
-            val resolved = resp.request.url.toString()
-            val bytes = resp.body?.bytes() ?: ByteArray(0)
-            val headerCharset = resp.body?.contentType()?.charset()?.name()
-            val decoded = decodeHtmlBytes(bytes, explicitCharset ?: headerCharset)
-            Triple(resp.code, resolved, decoded)
+        val initialFetch: Result<Triple<Int, String, String>> = runCatching {
+            executeWithHttp1Retry(reqBuilder.build(), explicitCharset)
+        }
+        val (statusCode, finalUrl, decodedBody) = initialFetch.getOrElse { err ->
+            // On EOF / unexpected end of stream / TLS glitches on flaky novel hosts, fall back to WebView.
+            if (method == "GET" && (isStreamResetOrEof(err) || err is IOException)) {
+                val rendered = Http.renderPageForWaf(url = fullUrl, headers = headers, timeoutMs = 20_000L)
+                val resolvedFinal = rendered.finalUrl.ifBlank { fullUrl }
+                KestrelCookieJar.syncFromWebView(resolvedFinal, rendered.userAgent, rendered.cookies)
+                if (rendered.html.isNotBlank() && !isLegadoWafPage(rendered.html)) {
+                    return rendered.html to resolvedFinal
+                }
+            }
+            throw err
         }
 
-        val needsWafFallback = (statusCode == 403 || statusCode == 503 || statusCode == 429) ||
+        val gatekeeperUrl = extractGatekeeperChallengeUrl(decodedBody, finalUrl)
+        val needsWafFallback = !gatekeeperUrl.isNullOrBlank() ||
+            (statusCode == 403 || statusCode == 503 || statusCode == 429) ||
             isLegadoWafPage(decodedBody)
         if (needsWafFallback) {
-            val wafTarget = if (method == "GET") fullUrl else source.bookSourceUrl
+            val wafTarget = when {
+                !gatekeeperUrl.isNullOrBlank() -> gatekeeperUrl
+                method == "GET" -> fullUrl
+                else -> source.bookSourceUrl
+            }
             val rendered = Http.renderPageForWaf(
                 url = wafTarget,
                 headers = headers,
-                timeoutMs = 18_000L
+                timeoutMs = 22_000L
             )
             val resolvedFinal = rendered.finalUrl.ifBlank { fullUrl }
             KestrelCookieJar.syncFromWebView(resolvedFinal, rendered.userAgent, rendered.cookies)
@@ -452,24 +517,65 @@ class LegadoRuleEngine @Inject constructor(
                 KestrelCookieJar.syncFromWebView(fullUrl, rendered.userAgent, rendered.cookies)
             }
             if (method == "GET" && rendered.html.isNotBlank() && !isLegadoWafPage(rendered.html)) {
+                if (!gatekeeperUrl.isNullOrBlank() && resolvedFinal.contains("gatekeeper", ignoreCase = true)) {
+                    // Gatekeeper resolved cookies; retry original URL once via OkHttp.
+                    val retryReq = reqBuilder
+                        .header("User-Agent", rendered.userAgent.ifBlank { KestrelCookieJar.getEffectiveUserAgent(fullUrl) })
+                        .build()
+                    val retryRes = runCatching { executeWithHttp1Retry(retryReq, explicitCharset) }.getOrNull()
+                    if (retryRes != null && retryRes.first in 200..299 && !isLegadoWafPage(retryRes.third)) {
+                        return retryRes.third to retryRes.second
+                    }
+                }
                 return rendered.html to resolvedFinal
             }
-            if (method == "POST" && rendered.cookies.isNotBlank() && !isLegadoWafPage(rendered.html)) {
+            if (rendered.cookies.isNotBlank() && !isLegadoWafPage(rendered.html)) {
                 val retryReq = reqBuilder
                     .header("User-Agent", rendered.userAgent.ifBlank { KestrelCookieJar.getEffectiveUserAgent(fullUrl) })
                     .build()
-                return legadoClient.newCall(retryReq).execute().use { retryResp ->
-                    val retryBytes = retryResp.body?.bytes() ?: ByteArray(0)
-                    val retryCharset = retryResp.body?.contentType()?.charset()?.name()
-                    decodeHtmlBytes(retryBytes, explicitCharset ?: retryCharset) to retryResp.request.url.toString()
+                val retryRes = runCatching { executeWithHttp1Retry(retryReq, explicitCharset) }.getOrNull()
+                if (retryRes != null && retryRes.first in 200..299 && !isLegadoWafPage(retryRes.third)) {
+                    return retryRes.third to retryRes.second
                 }
             }
             if (isLegadoWafPage(rendered.html) || isLegadoWafPage(decodedBody) || statusCode in listOf(403, 503)) {
-                throw IllegalStateException("Captcha error, please open in webview")
+                throw IllegalStateException("Site blocked request (HTTP $statusCode) — Cloudflare/WAF verification required")
             }
         }
 
         return decodedBody to finalUrl
+    }
+
+    private fun executeWithHttp1Retry(request: Request, explicitCharset: String?): Triple<Int, String, String> {
+        fun doCall(client: OkHttpClient, req: Request): Triple<Int, String, String> {
+            return client.newCall(req).execute().use { resp ->
+                val resolved = resp.request.url.toString()
+                val bytes = resp.body?.bytes() ?: ByteArray(0)
+                val headerCharset = resp.body?.contentType()?.charset()?.name()
+                val decoded = decodeHtmlBytes(bytes, explicitCharset ?: headerCharset)
+                Triple(resp.code, resolved, decoded)
+            }
+        }
+        return try {
+            doCall(legadoClient, request)
+        } catch (io: IOException) {
+            if (!isStreamResetOrEof(io)) throw io
+            val fallbackReq = request.newBuilder()
+                .header("Connection", "close")
+                .header("Accept-Encoding", "identity")
+                .build()
+            doCall(legadoHttp1Client, fallbackReq)
+        }
+    }
+
+    private fun extractGatekeeperChallengeUrl(body: String, baseUrl: String): String? {
+        if (!body.contains("challenge_url") || !body.contains("challenge_required")) return null
+        return runCatching {
+            val obj = JSONObject(body.trim())
+            val raw = obj.optString("challenge_url").trim()
+            if (raw.isBlank()) return@runCatching null
+            resolveUrl(baseUrl, raw)
+        }.getOrNull()
     }
 
     private fun isLegadoWafPage(html: String): Boolean =
@@ -622,8 +728,13 @@ class LegadoRuleEngine @Inject constructor(
         if (tokens.isEmpty()) return listOf(root) to "text"
 
         var extractor = "text"
-        val stepTokens = if (tokens.last().lowercase() in EXTRACTOR_TOKENS) {
-            extractor = tokens.last()
+        val lastToken = tokens.last()
+        val lastLower = lastToken.lowercase()
+        val isAttributeExtractor = lastLower in EXTRACTOR_TOKENS ||
+            lastLower.startsWith("data-") ||
+            (rule.startsWith("@") && tokens.size == 1 && !lastToken.startsWith("class.") && !lastToken.startsWith("id.") && !lastToken.startsWith("tag.") && !lastToken.startsWith("text."))
+        val stepTokens = if (isAttributeExtractor) {
+            extractor = lastToken
             tokens.dropLast(1)
         } else {
             tokens
@@ -741,21 +852,26 @@ class LegadoRuleEngine @Inject constructor(
                     extractBestImageUrl(first).orEmpty()
                 }
             }
+            "href" -> {
+                val first = targetElements.first()
+                first.attr("href").trim().ifBlank { first.absUrl("href") }
+            }
             else -> {
                 val first = targetElements.first()
-                first.attr(extractor).trim().ifBlank { first.absUrl(extractor) }
+                first.attr(extractor).trim()
             }
         }
     }
 
     private fun extractBestImageUrl(el: Element): String? {
         val imgEl = if (el.tagName().equals("img", ignoreCase = true) ||
+            el.tagName().equals("amp-img", ignoreCase = true) ||
             el.tagName().equals("source", ignoreCase = true) ||
             el.tagName().equals("meta", ignoreCase = true)
         ) {
             el
         } else {
-            el.selectFirst("img") ?: el
+            el.selectFirst("img, amp-img") ?: el
         }
         if (imgEl.tagName().equals("meta", ignoreCase = true)) {
             return imgEl.attr("content").trim().takeIf { it.isNotBlank() && !isPlaceholderImage(it) }
@@ -983,15 +1099,23 @@ class LegadoRuleEngine @Inject constructor(
             val prelude = """
                 var source = {
                   getKey: function() { return _bookSourceUrl || baseUrl || ''; },
-                  getBookSourceUrl: function() { return _bookSourceUrl || baseUrl || ''; }
+                  getBookSourceUrl: function() { return _bookSourceUrl || baseUrl || ''; },
+                  getVariable: function() { return ''; },
+                  setVariable: function() {}
+                };
+                var cookie = {
+                  getCookie: function() { return ''; },
+                  setCookie: function() {}
                 };
                 var java = {
                   ajax: function(u) { return _javaBridge.ajax(String(u)); },
                   get: function(u, h) { return _javaBridge.ajax(String(u)); },
+                  put: function(k, v) { return v; },
                   post: function(u, b, h) { return _javaBridge.post(String(u), b ? String(b) : ''); },
                   base64Encode: function(s) { return _javaBridge.base64Encode(String(s)); },
                   base64Decode: function(s) { return _javaBridge.base64Decode(String(s)); },
                   md5Encode: function(s) { return _javaBridge.md5Encode(String(s)); },
+                  encodeURI: function(s) { return encodeURIComponent(String(s || '')); },
                   toURL: function(u) { return String(u || ''); },
                   getString: function(r) { return result || ''; }
                 };
@@ -1155,8 +1279,8 @@ class LegadoRuleEngine @Inject constructor(
     }
 
     private companion object {
-        const val DEFAULT_UA =
-            "Mozilla/5.0 (Linux; Android 14; Kestrel) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+        val DEFAULT_UA: String
+            get() = KestrelCookieJar.getEffectiveUserAgent()
 
         val EXTRACTOR_TOKENS = setOf(
             "text",
@@ -1168,12 +1292,28 @@ class LegadoRuleEngine @Inject constructor(
             "textnodes",
             "href",
             "src",
+            "onclick",
+            "value",
+            "rel",
+            "name",
+            "style",
+            "aria-label",
+            "placeholder",
             "data-src",
             "data-original",
             "data-lazy-src",
+            "data-lazy",
             "data-echo",
             "data-cfsrc",
             "data-url",
+            "data-href",
+            "data-id",
+            "data-book-url",
+            "data-bookid",
+            "data-cover",
+            "data-img",
+            "data-srcset",
+            "data-thumb",
             "srcset",
             "content",
             "title",

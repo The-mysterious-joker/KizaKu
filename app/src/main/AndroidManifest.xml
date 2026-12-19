@@ -59,11 +59,13 @@
             android:launchMode="singleTop"
             android:supportsPictureInPicture="true"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|uiMode">
+
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
+
             <!-- OAuth callback -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -72,22 +74,11 @@
                 <data android:scheme="kestrel" android:host="auth" />
             </intent-filter>
 
-            <!-- Stremio, CloudStream, Nuvio, Manga/Novel & KizaKu custom install schemes -->
+            <!-- Kestrel custom host deep links (isolated so Android never merges host constraints into other schemes) -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="stremio" />
-                <data android:scheme="cloudstreamrepo" />
-                <data android:scheme="cloudstream" />
-                <data android:scheme="nuvio" />
-                <data android:scheme="tachiyomi" />
-                <data android:scheme="mihon" />
-                <data android:scheme="aniyomi" />
-                <data android:scheme="mangayomi" />
-                <data android:scheme="lnreader" />
-                <data android:scheme="ireader" />
-                <data android:scheme="kizaku" />
                 <data android:scheme="kestrel" android:host="install" />
                 <data android:scheme="kestrel" android:host="addon" />
                 <data android:scheme="kestrel" android:host="repo" />
@@ -97,17 +88,133 @@
                 <data android:scheme="kestrel" android:host="novel" />
             </intent-filter>
 
-            <!-- Direct browser manifest.json / repo.json / Stremio web install links -->
+            <!-- Stremio direct addon install links (stremio://host/manifest.json) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="stremio" />
+            </intent-filter>
+
+            <!-- CloudStream repo direct install links -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="cloudstreamrepo" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="cloudstream" />
+            </intent-filter>
+
+            <!-- Nuvio & KizaKu direct install links -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="nuvio" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="kizaku" />
+            </intent-filter>
+
+            <!-- Manga & Novel extension/repo direct install links (no host/path constraints) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="tachiyomi" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="mihon" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="aniyomi" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="mangayomi" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="lnreader" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="ireader" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="legado" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="yuedu" />
+            </intent-filter>
+
+            <!-- Stremio web install links (kept separate so pathPattern never constrains web.stremio.com) -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="web.stremio.com" />
                 <data android:scheme="https" android:host="web.strem.io" />
-                <data android:scheme="https" android:pathPattern=".*manifest\\.json" />
-                <data android:scheme="http" android:pathPattern=".*manifest\\.json" />
-                <data android:scheme="https" android:pathPattern=".*repo\\.json" />
-                <data android:scheme="http" android:pathPattern=".*repo\\.json" />
+            </intent-filter>
+
+            <!-- Direct browser manifest.json / repo.json / bookSource.json links on any host -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="*" android:pathPattern=".*manifest\\.json" />
+                <data android:scheme="http" android:host="*" android:pathPattern=".*manifest\\.json" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="*" android:pathPattern=".*repo\\.json" />
+                <data android:scheme="http" android:host="*" android:pathPattern=".*repo\\.json" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="*" android:pathPattern=".*bookSource\\.json" />
+                <data android:scheme="http" android:host="*" android:pathPattern=".*bookSource\\.json" />
             </intent-filter>
         </activity>
 
@@ -120,6 +227,6 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
-    </application>
 
+    </application>
 </manifest>
